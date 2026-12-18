@@ -1,0 +1,230 @@
+.modes {
+  display: flex;
+  align-items: center;
+  background: #101316;
+  border-radius: 7px;
+  padding: 3px;
+  gap: 2px;
+  flex: none;
+}
+.modes button {
+  height: 2em;
+  padding: 0 0.85em;
+  gap: 0.32em;
+  color: #b5bdc3;
+  font-size: 0.9rem;
+}
+.modes button[aria-pressed="true"] {
+  background: #30423f;
+  color: var(--mint);
+  font-weight: 620;
+}
+.modes svg {
+  width: 1.2em;
+  margin-right: 0.25em;
+}
+.globalTimeline .sceneList {
+  display: none;
+}
+.masterScroll {
+  height: calc(100% - var(--bar) - 1px);
+  padding: 0 2rem;
+  overflow: auto;
+  position: relative;
+  overscroll-behavior: contain;
+}
+.masterRail {
+  position: relative;
+  display: grid;
+  height: 100%;
+  min-height: 161px;
+  grid-template-rows: var(--axis) 1fr clamp(42px, 5.8vh, 64px);
+  padding-bottom: 4px;
+}
+.masterRail .axis {
+  margin: 0;
+  background-repeat: repeat-x;
+  background-image: repeating-linear-gradient(
+    to right,
+    #686e74 0 1px,
+    transparent 1px 10%
+  );
+}
+.storyTrack {
+  position: relative;
+  margin: 10px 0 4px;
+}
+.storyClip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border: 2px solid #4a535e;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #2c3239;
+  box-sizing: border-box;
+  min-width: 75px;
+  margin-left: 1.5px;
+}
+.storyClip.selected,
+.storyClip.target {
+  background: #26493f;
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.storyClip.moving,
+.storyClip.resizing {
+  z-index: 5;
+  opacity: 0.88;
+  box-shadow: 0 5px 18px #000;
+}
+.storyClip.target:not(.moving) {
+  opacity: 0.4;
+}
+.storyBody {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  cursor: grab;
+  touch-action: none;
+}
+.storyBody > div {
+  display: flex;
+  align-items: center;
+  gap: 0.46em;
+  height: 2.1em;
+  padding: 0 42px 0 9px;
+  font-size: 0.91rem;
+}
+.storyBody > div svg {
+  width: 1em;
+  color: #a5b3af;
+}
+.storyBody > div span {
+  opacity: 0.84;
+  font-size: 0.9em;
+}
+.storyBody canvas {
+  flex: 1;
+  min-height: 0;
+  height: 0;
+  pointer-events: none;
+  background: #111;
+}
+.storySettings {
+  position: absolute;
+  top: 0;
+  right: 13px;
+  height: 1.9em;
+  width: 1.85em;
+}
+.storyTrim {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 14px;
+  background: #15191dbb;
+  cursor: ew-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+.storyTrim:after {
+  content: "";
+  width: 3px;
+  height: 30%;
+  background: #eee;
+  border-radius: 5px;
+}
+.storyTrim:hover {
+  background: #298869;
+}
+.joins {
+  position: relative;
+  touch-action: none;
+  cursor: crosshair;
+}
+.joinZone {
+  position: absolute;
+  top: 4px;
+  bottom: 5px;
+  background: #ab83ff2a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+}
+.joinZone button {
+  background: #352e46;
+  border: 1px solid #6a598a;
+  color: #e3d4ff;
+  font-size: 0.85rem;
+  padding: 0.44em 0.7em;
+  white-space: nowrap;
+  min-width: max-content;
+  gap: 0.46em;
+}
+.joinZone button:hover {
+  background: #504460;
+}
+.joinZone span {
+  color: #c7b1f7;
+}
+.masterRail .needle {
+  z-index: 4;
+}
+.masterRail .needle > div {
+  pointer-events: auto;
+  position: absolute;
+  top: -12px;
+  left: -10px;
+  width: 22px;
+  height: 32px;
+  touch-action: none;
+  cursor: ew-resize;
+}
+@media (max-width: 1120px) {
+  .modes button span {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .modes svg {
+    display: none;
+  }
+  .modes button {
+    padding: 0 0.5em;
+  }
+  .timelineBar:has(.modes) {
+    padding: 0 6px;
+    gap: 5px;
+  }
+  .timelineBar .modes + .select {
+    padding: 0 0.38em;
+    gap: 0.35em;
+  }
+  .localTimeline {
+    --bar: 80px;
+  }
+  .localTimeline .timelineBar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-content: center;
+  }
+  .localTimeline .sceneStrip {
+    flex-basis: 100%;
+    border: none;
+  }
+  .masterScroll {
+    padding-inline: 15px;
+  }
+  .masterRail {
+    max-height: 240px;
+  }
+  .globalTimeline .sceneStrip {
+    padding: 0;
+    border: 0;
+    justify-content: flex-end;
+  }
+}
+.app { grid-template-columns:minmax(0,1fr); }
+footer,.masterScroll {min-width:0}

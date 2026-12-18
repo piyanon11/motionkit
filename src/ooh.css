@@ -1,0 +1,582 @@
+.smart {
+  display: grid;
+  gap: 14px;
+  border-block: 1px solid var(--line);
+  padding: 18px 0;
+  margin-bottom: 16px;
+}
+.smart strong,
+.siteRow,
+.smart label:not(.select) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.smart .segments {
+  margin: 0;
+}
+.smart input,
+.siteRow input {
+  accent-color: var(--mint);
+}
+.smart small,
+.dialog small {
+  color: #bcc3cc;
+  line-height: 1.6;
+}
+.customSize input {
+  background: #111518;
+  width: 38%;
+  padding: 9px;
+  border-radius: 5px;
+}
+.safeBtn {
+  padding: 5px;
+  font-size: 0.85rem;
+  color: #adb8bd;
+}
+.safeBtn[aria-pressed="true"],
+.dialog a {
+  color: var(--mint);
+}
+.guide {
+  position: relative;
+}
+.guide:after {
+  content: "";
+  position: absolute;
+  inset: 5%;
+  border: 1px dashed #80ffdb;
+  box-shadow: 0 0 0 1px #0004;
+  pointer-events: none;
+}
+.dialog[aria-label="Auto Mock up"] {
+  width: min(96vw, 1120px);
+}
+.board {
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  background: #121416;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+}
+.pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--mint);
+  border: 2px solid #122b24;
+  touch-action: none;
+  cursor: move;
+}
+.siteRow {
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+.siteRow button,
+.uploadSite {
+  padding: 7px 10px;
+  background: var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.siteRow label:first-child {
+  margin-right: auto;
+}
+.mockOpen {
+  padding: 6px;
+  color: var(--mint);
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+@media (max-width: 1190px) {
+  .mockOpen span {
+    display: none;
+  }
+}
+@media (max-width: 1020px) {
+  .toolbar .dimensions {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .toolbar .select {
+    padding: 0 5px;
+    gap: 3px;
+  }
+  .toolbar .select svg:first-child {
+    display: none;
+  }
+}
+.cycleEnd {
+  display: block;
+  margin: 12px 0;
+  color: #c9d2d9;
+}
+.cycleEnd input {
+  accent-color: var(--mint);
+}
+.mediaLayout {
+  display: grid;
+  grid-template-columns: 252px minmax(0, 1fr);
+  gap: 22px;
+}
+.mediaRail,
+.mediaView,
+.boardEdit,
+.libraryChoice {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.mediaRail {
+  padding-right: 15px;
+  border-right: 1px solid var(--line);
+}
+.mediaRail input,
+.boardEdit input,
+.libraryChoice select {
+  background: #141719;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: inherit;
+  padding: 9px;
+  font: inherit;
+}
+.mediaRail .uploadSite {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.mediaCards {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 52vh;
+  overflow: auto;
+}
+.mediaCards button {
+  padding: 6px;
+  justify-content: start;
+  text-align: left;
+  border: 1px solid transparent;
+  flex-shrink: 0;
+}
+.mediaCards button[aria-pressed="true"] {
+  background: #203d34;
+  border-color: #559b84;
+  color: var(--mint);
+}
+.mediaCards span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.94em;
+  font-weight: 600;
+}
+.mediaCards img,
+.pickedBoard img {
+  width: 80px;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.mediaCards small {
+  display: block;
+  font-weight: 400;
+}
+.pickedBoard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mediaView > .row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 70%;
+}
+.mediaView .siteRow,
+.mediaView .filmControls {
+  margin: 0;
+}
+.mediaView .board {
+  align-self: center;
+  flex: none;
+  max-width: 100%;
+}
+.mediaView .board > canvas {
+  cursor: default;
+  position: absolute;
+  inset: 0;
+}
+.mediaView .board .pin {
+  border: 2px solid #fff;
+  box-shadow: 0 0 6px #000;
+}
+.mediaView .exportBoard,
+.boardEdit {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mediaView [role="status"] {
+  font-size: 0.9em;
+  color: var(--mint);
+}
+.renderProgress {
+  display: grid;
+  gap: 22px;
+  justify-items: center;
+  padding: 12% 8%;
+  background: #121518;
+  border-radius: 8px;
+}
+.boardEdit input {
+  min-width: 0;
+  flex: 1;
+}
+.boardEdit input[type="number"] {
+  max-width: 110px;
+}
+.boardEdit .row {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mediaView .row > small {
+  white-space: nowrap;
+}
+@media (max-width: 840px) {
+  .mediaLayout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .mediaRail {
+    border: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 7px;
+    align-items: center;
+  }
+  .mediaRail .uploadSite {
+    grid-row: 1;
+    grid-column: 2;
+    font-size: 0.85em;
+  }
+  .mediaRail input,
+  .mediaCards {
+    grid-column: 1/-1;
+  }
+  .mediaCards {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .mediaCards button {
+    max-width: 200px;
+  }
+  .mediaCards img {
+    width: 58px;
+  }
+  .mediaView .primary {
+    font-size: 12px;
+    padding: 0 9px;
+  }
+  .mediaView .exportBoard .select {
+    padding: 0 6px;
+    font-size: 0.85em;
+  }
+}
+.mediaRail:disabled .uploadSite {
+  opacity: 0.5;
+  cursor: default;
+}
+.mediaView .board {
+  background: #111417;
+}
+.mediaView .board .pin {
+  touch-action: none;
+}
+.lookOptions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.lookOptions button {
+  display: grid;
+  gap: 3px;
+  justify-content: stretch;
+  text-align: left;
+  padding: 6px;
+  border: 1px solid var(--line);
+  font-weight: 650;
+}
+.lookOptions button[aria-pressed="true"] {
+  border-color: var(--mint);
+  background: #253b35;
+  color: var(--mint);
+}
+.lookOptions small {
+  font-size: 0.76em;
+  font-weight: 400;
+}
+.lookOptions i {
+  height: 42px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.Impact {
+  background:
+    repeating-radial-gradient(
+      ellipse at 90% 155%,
+      transparent 0 5px,
+      #aaffff77 6px,
+      transparent 7px
+    ),
+    linear-gradient(124deg, #3111bf, #005bea 55%, #07ebff);
+}
+.Silk {
+  background: repeating-linear-gradient(
+    120deg,
+    #fff8f0,
+    #c9ac95 29%,
+    #f3e2d2 33%
+  );
+}
+.Neon {
+  background:
+    repeating-radial-gradient(
+      ellipse at 66% 95%,
+      transparent 0 8px,
+      #ff9d64 9px,
+      #ff370044 11px
+    ),
+    #210b12;
+}
+.campaignTitle,
+.roleEdit select {
+  background: #141719;
+  border: 1px solid var(--border);
+  font: inherit;
+  color: inherit;
+  padding: 8px;
+  border-radius: 6px;
+  resize: vertical;
+}
+.roleEdit summary {
+  cursor: pointer;
+  color: var(--mint);
+  font-size: 0.94em;
+}
+.roleEdit .row {
+  justify-content: space-between;
+  margin-top: 6px;
+}
+.dialog[aria-label="Import media"] {
+  width: min(94vw, 480px);
+}
+.dialog[aria-label="Import media"] .smart {
+  gap: 10px;
+}
+.dialog[aria-label="Import media"] > p:first-of-type {
+  max-height: 3.2em;
+  overflow: auto;
+  margin: 0.6rem 0;
+}
+.smartActions {
+  gap: 10px;
+}
+.smartActions .outline {
+  flex-shrink: 0;
+}
+.review {
+  display: grid;
+  gap: 10px;
+}
+.dialog[aria-label="Import media"]:has(.review) {
+  width: min(94vw, 820px);
+}
+.dialog:has(.review) > p,
+.dialog:has(.review) > .row:last-child {
+  display: none;
+}
+.review .filmPreview {
+  max-height: 48vh;
+}
+.roleEdit textarea {
+  margin-top: 8px;
+  width: 100%;
+}
+@media (max-width: 480px) {
+  .smartActions {
+    flex-wrap: wrap;
+  }
+  .smartActions button {
+    width: 100%;
+  }
+  .lookOptions small {
+    font-size: 0.68em;
+  }
+}
+.tr8 {
+  background: linear-gradient(
+    118deg,
+    #284bf7 0 42%,
+    #fff 49%,
+    #89caff 51%,
+    #20174e 63%
+  );
+}
+
+/* AI Layer Review */
+.splitCard {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--mint);
+  border-radius: 8px;
+  background: #66ffd612;
+}
+.splitCard svg {
+  flex: none;
+  color: var(--mint);
+}
+.splitCard span {
+  display: grid;
+  gap: 4px;
+}
+.dialog[aria-label="AI Layer Review"] {
+  width: min(96vw, 1180px);
+}
+.layerReview {
+  display: grid;
+  gap: 12px;
+}
+.layerReview progress {
+  width: 100%;
+  accent-color: var(--mint);
+}
+.layerReview .warn,
+.layerReview [role="alert"] {
+  color: #ffcf6b;
+  margin: 0;
+}
+.reviewHead {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.reviewHead .segments {
+  margin: 0;
+}
+.reviewBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 14px;
+  align-items: start;
+}
+.reviewStage {
+  display: grid;
+  gap: 8px;
+}
+.reviewStage canvas {
+  width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  background: #121416;
+  border-radius: 6px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.reviewStage canvas.move {
+  cursor: grab;
+}
+.reviewStage canvas.locked {
+  cursor: not-allowed;
+}
+.reviewStage .tools {
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-start;
+}
+.reviewStage .tools button,
+.parts .part button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: 5px;
+  color: #c9d1d6;
+}
+.reviewStage .tools button[aria-pressed="true"],
+.parts .part button[aria-pressed="true"] {
+  color: var(--mint);
+  background: #66ffd61a;
+}
+.reviewStage .tools label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.85rem;
+}
+.parts {
+  display: grid;
+  gap: 8px;
+  max-height: 66vh;
+  overflow: auto;
+  padding-right: 4px;
+}
+.parts .part {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.parts .part.active {
+  border-color: var(--mint);
+}
+.parts .part.off {
+  opacity: 0.55;
+}
+.parts .part .row {
+  gap: 6px;
+}
+.parts .partName {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  padding: 4px;
+  border-radius: 4px;
+}
+.parts select {
+  flex: 1;
+  min-width: 0;
+}
+.parts > .row button,
+.parts > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+@media (max-width: 760px) {
+  .reviewBody {
+    grid-template-columns: 1fr;
+  }
+}
+.reviewHead .segments button {
+  white-space: nowrap;
+  padding-inline: 12px;
+}
+.warnNote { color: #ffcf6b !important; }
