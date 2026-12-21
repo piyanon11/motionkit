@@ -13,7 +13,7 @@ import {
 } from "../src/model.ts";
 
 const make = () => layer("a", "Photo", 350, 250, 80, 5, 1);
-test("20 presets produce finite transforms, including trimmed clips", () => {
+test("25 presets produce finite transforms, including trimmed clips", () => {
   let count = 0;
   for (const phase of Object.keys(choices) as Phase[]) {
     for (const name of choices[phase].slice(1)) {
@@ -26,7 +26,7 @@ test("20 presets produce finite transforms, including trimmed clips", () => {
       assert.ok(markers(l).every((t) => t >= l.start && t <= l.end));
     }
   }
-  assert.equal(count, 20);
+  assert.equal(count, 25);
 });
 test("stacking envelopes does not change the source transforms", () => {
   const l = make();
