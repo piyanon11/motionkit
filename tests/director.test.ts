@@ -73,5 +73,20 @@ test("layers in one group share a cue", () => {
     cast("h", "Headline", { chars: 8 }),
   ]));
   const by = Object.fromEntries(plan.shots[0].map((c) => [c.id, c]));
-  assert.deepEqual({ ...by.label, id: "" }, { ...by.can, id: "" });
+  assert.deepEqual({ ...by.label, id: "", fx: undefined }, { ...by.can, id: "", fx: undefined });
+  assert.equal(by.label.fx, undefined, "sweep stays on the group leader");
+  assert.equal(by.can.fx?.[0].kind, "Light Sweep");
+});
+
+test("applyPlan writes clips, including a light sweep after the hero lands", () => {
+  const plan = planLocal(brief([cast("p", "Product", { area: 0.3 })]));
+  const layer = {
+    id: "p", name: "Product · can", asset: "", x: 0, y: 0, scale: 100, rotation: 0, opacity: 100, start: 0, end: 5, hidden: false, color: 0,
+    motion: { In: { kind: "None", duration: 0.5, amount: 0, ease: "Linear", angle: 0 }, Loop: { kind: "None", duration: 2, amount: 0, ease: "Linear", angle: 0 }, Out: { kind: "None", duration: 0.5, amount: 0, ease: "Linear", angle: 0 } },
+  };
+  const out = applyPlan({ scenes: [{ layers: [layer] }] } as never, plan) as any;
+  const clips = out.scenes[0].layers[0].clips;
+  assert.ok(clips.some((c: any) => c.phase === "In" && c.strength === 125));
+  const sweep = clips.find((c: any) => c.kind === "Light Sweep");
+  assert.ok(sweep && sweep.start > 0);
 });
