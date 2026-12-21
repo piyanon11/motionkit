@@ -31,7 +31,7 @@ npm run build
 npm run preview -- --host 127.0.0.1
 ```
 
-- ตรวจล่าสุดด้วย Node 24 ผ่าน 105/105 tests (21 ธ.ค. 2026) และ production build ผ่าน ยังมีคำเตือนเรื่องขนาด bundle และ directive ของ dependency
+- ตรวจล่าสุดด้วย Node 24 ผ่าน 106/106 tests (21 ธ.ค. 2026) และ production build ผ่าน ยังมีคำเตือนเรื่องขนาด bundle และ directive ของ dependency
 - [README.md](README.md) อธิบายการใช้งาน ส่วน [tests/](tests/) ใช้ Node test runner ทดสอบการคำนวณ ยังไม่มีชุดทดสอบเบราว์เซอร์ใน repository
 - [vite.config.ts](vite.config.ts) ใช้ relative base สำหรับ static hosting และ [.github/workflows/pages.yml](.github/workflows/pages.yml) มี workflow แบบสั่งรันเองสำหรับ GitHub Pages ยังไม่ยืนยันว่ามีเว็บออนไลน์ที่เผยแพร่แล้ว โฟลเดอร์ที่ตรวจไม่มี `.git` ห้ามสมมติว่ามี remote หรือประวัติสำหรับย้อนคืน
 - แอปเก็บงานล่าสุดเพียงหนึ่งโปรเจกต์ต่อ origin ใน IndexedDB ใช้โปรไฟล์เบราว์เซอร์แยกสำหรับ QA เพราะการสร้างงานใหม่และ Open sample จะแทนงานที่บันทึกไว้ Undo ใช้ได้เฉพาะเซสชันนั้น
@@ -51,7 +51,7 @@ npm run preview -- --host 127.0.0.1
 
 AE kit ส่งวิดีโอ เพลง Keyframe/Easing, Mask, Blend และการเปลี่ยนฉากเป็นของจริงใน AE แล้ว ข้อความยังเป็นภาพ (มีเลเยอร์ข้อความแก้ได้ซ่อนไว้) Text Motion แยกตัวอักษรเหลือเฟรมสุดท้าย ยังไม่ได้รันใน After Effects จริง และยังเปิด Project.json กลับเข้าเว็บไม่ได้
 
-**Plan B Media Library** มีจอแนวนอน 16:9 และจอแนวตั้ง 9:16 (ภาพประกอบ SVG ที่วาดเอง ใช้เป็นค่าเริ่มต้นตามสัดส่วนงาน),  Bravo BKK, Parc Paragon, The District Em, Exchange Tower, Twin Tube+ และ SO Bangkok ขนาดที่มากับแอปเป็นค่าร่างสำหรับจำลอง ต้องตรวจใบสเปกก่อนผลิตไฟล์ส่งขึ้นจอจริง ภาพสถานที่อ้างอิงจาก [รายการแหล่งภาพ](public/boards/SOURCES.md) ควรตรวจสิทธิ์ก่อนเผยแพร่ ป้ายหลายหน้าฉายงานเดียวกันแต่ละหน้า ยังไม่รองรับงานต่อเนื่องข้ามมุมหรือวัตถุบังด้านหน้า
+**Plan B Media Library** มี  Bravo BKK, Parc Paragon, The District Em, Exchange Tower, Twin Tube+ และ SO Bangkok ขนาดที่มากับแอปเป็นค่าร่างสำหรับจำลอง ต้องตรวจใบสเปกก่อนผลิตไฟล์ส่งขึ้นจอจริง ภาพสถานที่อ้างอิงจาก [รายการแหล่งภาพ](public/boards/SOURCES.md) ควรตรวจสิทธิ์ก่อนเผยแพร่ ป้ายหลายหน้าฉายงานเดียวกันแต่ละหน้า ยังไม่รองรับงานต่อเนื่องข้ามมุมหรือวัตถุบังด้านหน้า
 
 ## แผนที่โค้ด
 
@@ -94,6 +94,8 @@ AE kit ส่งวิดีโอ เพลง Keyframe/Easing, Mask, Blend แ
 - Layer มีฟิลด์เสริม keys, mask, blend, group, origin (ข้อความ PSD) และ offset (วินาทีในวิดีโอต้นทาง) sample() ใช้ keys ก่อน preset เมื่อ property มีคีย์ การแก้ค่าของ property ที่มีคีย์ใน main.tsx update() จะกลายเป็นคีย์ที่หัวอ่าน
 - Layer.clips (Clip: id, phase, kind, start/duration นับจากต้นเลเยอร์, strength %, amount/ease/angle/period ของ preset) เป็นแหล่งจริงของ Motion เมื่อมีค่า sample() ใช้ clipsOf(l) ซึ่งแปลงจาก motion In/Loop/Out (fromMotion) เมื่อยังไม่มี clips งานเก่าจึงเล่นเหมือนเดิม ก้อนเป็น offset บวกกัน (shift) ท่าเข้าค้างท่าแรกก่อนเริ่ม ท่าออกค้างท่าสุดท้ายหลังจบ Light Sweep เป็นก้อน Loop ที่ไม่ขยับ transform วาดด้วย glint() ใน assets.ts และส่งออกด้วย aeSweeps ใน aescript.ts ตัวสร้างงาน (auto/choreo/direction) ยังเขียน motion แล้ว applyPlan ของ Director แปลงเป็น clips ถ้าแก้ motion ของเลเยอร์ที่มี clips แล้วจะไม่มีผล
 - เอฟเฟกต์รอบ 21 ธ.ค. (ข้อ 2): Wipe/Iris (In/Out, reveals() + masked() ใน assets.ts, AE Linear/Iris Wipe), Beat Hit (Loop, Clip.hits เป็นเวลาในเลเยอร์ เติมจาก beatGrid ใน clipOps.ts ที่ main.tsx ตั้งจากเพลง), Project.camera (Clip[] ชื่อใน cameraMoves, cameraAt/posed ใน model.ts, ความลึกจากลำดับเลเยอร์หรือ Layer.depth, AE kit bake กล้องเข้าคีย์เลเยอร์), Project.motionBlur (ค่าเริ่มต้นเปิด, draw() วาดหลายสำเนาในชัตเตอร์ 1/60 วินาที), Layer.skewX/skewY/anchor ผ่าน matrixOf() ที่ใช้ร่วมกันระหว่าง draw, hit และกรอบ Transform; Layer.group คือกลุ่ม (เลเยอร์ติดกันที่ชื่อกลุ่มเดียวกัน)
+- Path (Clip.kind "Path", phase Loop): Clip.path เป็น PathPoint[] (x/y เป็นพิกเซลจากตำแหน่งเลเยอร์ ณ ต้นก้อน, i/o เป็น handle Bézier สัมพัทธ์กับจุด), Clip.orient หมุนตามทิศ; pathAt/bezier/defaultPath ใน model.ts วัดตามความยาวเส้นจึงเร็วสม่ำเสมอ ค้างจุดแรกก่อนก้อนและจุดสุดท้ายหลังก้อน; การแก้เส้นทางแบบ pure อยู่ใน src/paths.ts และตัวแก้บน Canvas คือ src/pathEditor.tsx (แสดงเมื่อเลือกก้อน Path ไม่รวมผลกล้อง)
+- ชื่อแอปที่แสดงคือ MOTIONKIT (หัวแอป, title, ชื่อไฟล์ส่งออกเริ่มต้น) ชื่อโฟลเดอร์และไฟล์ .command ยังเป็นชื่อเดิม
 - Motion.kind เป็นชื่อ preset หรือชื่อท่าใน library.ts ("Pop Overshoot" ฯลฯ ห้ามตั้งชื่อซ้ำ preset) ท่า Library คำนวณเป็น offset บนกรอบอ้างอิง 1920×1080 ใช้ amount เป็น Strength %
 - Multi-select อยู่ใน main.tsx (picked/ids, Studio.ids/pick) update() ใช้ motion/blend/hidden กับทุกเลเยอร์ที่เลือก
 - Layer.locked มาจากชิ้นที่ล็อกใน AI Layer Review; Director ไม่แตะเลเยอร์ที่ locked, มีคีย์ หรือซ่อน
