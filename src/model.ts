@@ -33,7 +33,7 @@ export function resolution(ratio: Aspect, long: number): [number, number] {
 }
 export const choices = {
   In: ["None", "Fade", "Slide", "Pop", "Zoom", "Turn", "Rush", "Pull", "Rise"],
-  Loop: ["None", "Float", "Pulse", "Spin", "Swing", "Shake", "Hover"],
+  Loop: ["None", "Float", "Pulse", "Spin", "Swing", "Shake", "Hover", "Light Sweep"],
   Out: ["None", "Fade", "Slide", "Pop", "Zoom", "Turn"],
 } as const;
 export type Phase = keyof typeof choices;
@@ -47,6 +47,27 @@ export type Motion = {
   amount: number;
   ease: (typeof easing)[number];
   angle: number;
+};
+/**
+ * A motion clip: one move placed on a layer's timeline. Clips are offsets
+ * from the layer's pose, so overlapping clips add up. Entrances hold their
+ * first pose before they start; exits hold their last pose after they end.
+ */
+export type Clip = {
+  id: string;
+  phase: Phase;
+  kind: Kind;
+  /** Seconds from the layer start. */
+  start: number;
+  duration: number;
+  /** Movement strength in %, 100 = as designed. */
+  strength: number;
+  /** Preset parameters (amount in the preset's own unit, easing, angle). */
+  amount?: number;
+  ease?: Motion["ease"];
+  angle?: number;
+  /** Repeat length for looping moves; omitted = one pass over the clip. */
+  period?: number;
 };
 export type Transform = {
   x: number;
@@ -67,7 +88,10 @@ export type Layer = Transform & {
   end: number;
   hidden: boolean;
   color: number;
+  /** Legacy single In/Loop/Out slots; ignored once `clips` exists. */
   motion: Record<Phase, Motion>;
+  /** Motion clips on the layer's timeline (clipsOf derives them from `motion`). */
+  clips?: Clip[];
   keys?: Keys;
   mask?: Mask;
   // Canvas composite names; each has an AE blending mode of the same meaning.
@@ -135,6 +159,7 @@ export const amounts: Record<PresetKind, [string, string, number, number, number
   Pop: ["Bounce", "%", 1, 80, 18],
   Zoom: ["Scale", "%", 0, 300, 30],
   Turn: ["Angle", "°", -360, 360, 90],
+  "Light Sweep": ["Brightness", "%", 10, 200, 85],
 };
 export function preset(phase: Phase, kind: Kind): Motion {
   const move = byName(kind);
@@ -163,7 +188,7 @@ export function preset(phase: Phase, kind: Kind): Motion {
           : phase === "Out"
             ? "Ease In"
             : "Ease In Out",
-    angle: phase === "Out" ? 0 : 90,
+    angle: kind === "Light Sweep" ? 20 : phase === "Out" ? 0 : 90,
   };
 }
 export const empty = (ratio: Aspect = "16:9"): Project => ({
@@ -314,27 +339,100 @@ export function sample(l: Layer, time: number): Transform {
       const k = l.keys[p];
       if (k?.length) v[p] = valueAt(k, t);
     }
-  const { In: i, Loop: m, Out: o } = l.motion;
-  // Library moves: entrance from the start, exit into the end, emphasis
-  // across the layer or repeating once per Loop duration.
-  const li = byName(i.kind),
-    lo = byName(o.kind),
-    lm = byName(m.kind);
-  if (lm) {
-    const length = lm.duration ? Math.min(lm.duration, m.duration) : len;
-    shift(v, moveAt(lm, lm.duration ? Math.max(t, 0) % Math.max(m.duration, 0.1) : t, length), m.amount / 100);
+  for (const c of clipsOf(l)) {
+    const d = clipDelta(c, t);
+    if (d) shift(v, d, c.strength / 100);
   }
-  if (li) shift(v, moveAt(li, t, Math.min(i.duration, len)), i.amount / 100);
-  if (lo) {
-    const length = Math.min(o.duration, len);
-    shift(v, moveAt(lo, t - (len - length), length), o.amount / 100);
+  return v;
+}
+/** Phase-ordered clips from the legacy In/Loop/Out slots. */
+export function fromMotion(l: Pick<Layer, "id" | "start" | "end" | "motion">): Clip[] {
+  const len = l.end - l.start,
+    out: Clip[] = [];
+  for (const phase of ["In", "Loop", "Out"] as const) {
+    const m = l.motion[phase];
+    if (m.kind === "None") continue;
+    const lib = !!byName(m.kind),
+      d = phase === "Loop" ? len : Math.min(m.duration, len);
+    out.push({
+      id: l.id + ":" + phase,
+      phase,
+      kind: m.kind,
+      start: round(phase === "Out" ? len - d : 0),
+      duration: round(d),
+      strength: lib ? m.amount : 100,
+      ...(lib ? {} : { amount: m.amount, ease: m.ease, angle: m.angle }),
+      ...(phase === "Loop" && (!lib || byName(m.kind)!.duration) ? { period: m.duration } : {}),
+    });
   }
-  envelope(v, i, ease(clamp(t / Math.min(i.duration, len), 0, 1), i.ease));
-  envelope(
-    v,
-    o,
-    1 - ease(clamp(1 - (len - t) / Math.min(o.duration, len), 0, 1), o.ease),
-  );
+  return out;
+}
+export const clipsOf = (l: Pick<Layer, "id" | "start" | "end" | "motion" | "clips">) =>
+  l.clips ?? fromMotion(l);
+/** A new clip of `kind` with the preset's defaults. */
+export function makeClip(phase: Phase, kind: Kind, start: number, duration?: number): Clip {
+  const p = preset(phase, kind),
+    lib = !!byName(kind);
+  return {
+    id: crypto.randomUUID(),
+    phase,
+    kind,
+    start: round(Math.max(0, start)),
+    duration: round(duration ?? (phase === "Loop" ? Math.max(p.duration, 1.2) : p.duration)),
+    strength: 100,
+    ...(lib ? {} : { amount: p.amount, ease: p.ease, angle: p.angle }),
+    ...(phase === "Loop" && !lib && kind !== "Light Sweep" ? { period: p.duration } : {}),
+  };
+}
+function motionOf(c: Clip): Motion {
+  const p = preset(c.phase, c.kind);
+  return {
+    kind: c.kind,
+    duration: c.period ?? c.duration,
+    amount: c.amount ?? p.amount,
+    ease: c.ease ?? p.ease,
+    angle: c.angle ?? p.angle,
+  };
+}
+const neutral = () => ({ x: 0, y: 0, scale: 100, rotation: 0, opacity: 100 });
+/** Offsets (as moveAt gives them) that clip `c` adds at `t` seconds into the layer. */
+export function clipDelta(c: Clip, t: number) {
+  const local = t - c.start,
+    d = Math.max(0.01, c.duration);
+  if (c.phase === "Loop" && (local < 0 || local > d)) return undefined;
+  const move = byName(c.kind);
+  if (move) {
+    if (c.phase !== "Loop") return moveAt(move, clamp(local, 0, d), d);
+    if (!move.duration) return moveAt(move, local, d);
+    const period = Math.max(c.period ?? move.duration, 0.1);
+    return moveAt(move, local % period, Math.min(move.duration, period));
+  }
+  const m = motionOf(c),
+    v = neutral();
+  if (c.phase === "In") envelope(v, m, ease(clamp(local / d, 0, 1), m.ease));
+  else if (c.phase === "Out") envelope(v, m, 1 - ease(clamp(local / d, 0, 1), m.ease));
+  else loopShape(v, m, local);
+  return v;
+}
+/** Light Sweep passes active at `t`: progress 0..1 across the layer and strength. */
+export function sweeps(l: Layer, time: number) {
+  const t = time - l.start,
+    out: { p: number; strength: number; angle: number }[] = [];
+  for (const c of clipsOf(l)) {
+    if (c.kind !== "Light Sweep") continue;
+    const local = t - c.start;
+    if (local < 0 || local > c.duration) continue;
+    const pass = Math.min(c.period ?? c.duration, c.duration),
+      p = (local % Math.max(pass, 0.05)) / Math.max(pass, 0.05);
+    out.push({
+      p: ease(p, c.ease ?? "Ease In Out"),
+      strength: ((c.amount ?? 85) / 100) * (c.strength / 100),
+      angle: c.angle ?? 20,
+    });
+  }
+  return out;
+}
+function loopShape(v: Transform, m: Motion, t: number) {
   const cycles = Math.max(t, 0) / m.duration,
     phase = cycles % 1,
     a = m.amount;
@@ -360,18 +458,12 @@ export function sample(l: Layer, time: number): Transform {
       v.x += Math.sin(6 * Math.PI * ease(phase, m.ease)) * a;
       break;
   }
-  return v;
 }
 export function markers(l: Layer) {
-  const { In: i, Loop: m, Out: o } = l.motion;
   const points = [l.start, l.end, ...keyTimes(l.keys).map((t) => l.start + t)];
   if (l.text && l.text.animation !== "None")
     points.push(l.start + l.text.speed);
-  if (i.kind !== "None") points.push(l.start + i.duration);
-  if (o.kind !== "None") points.push(l.end - o.duration);
-  if (m.kind !== "None")
-    for (let t = l.start + m.duration / 2; t < l.end; t += m.duration / 2)
-      points.push(t);
+  for (const c of clipsOf(l)) points.push(l.start + c.start, l.start + c.start + c.duration);
   return [...new Set(points.map(round))]
     .sort((a, b) => a - b)
     .filter((t) => t >= l.start && t <= l.end);
@@ -411,6 +503,8 @@ export function bake(l: Layer, fps = 30): Layer {
     ...l,
     ...statics,
     keys,
+    // Light Sweep is an effect, not a transform: it stays a clip.
+    clips: clipsOf(l).filter((c) => c.kind === "Light Sweep"),
     motion: {
       In: preset("In", "None"),
       Loop: preset("Loop", "None"),
@@ -419,6 +513,4 @@ export function bake(l: Layer, fps = 30): Layer {
   };
 }
 export const animated = (l: Layer) =>
-  l.motion.In.kind !== "None" ||
-  l.motion.Loop.kind !== "None" ||
-  l.motion.Out.kind !== "None";
+  clipsOf(l).some((c) => c.kind !== "Light Sweep");

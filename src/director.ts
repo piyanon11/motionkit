@@ -4,7 +4,7 @@
 // running elsewhere can replace `localDirector` later through the same
 // contract without the artwork leaving the machine.
 import { byName, chooser, roleOf, type MoveLook, type MoveRole } from "./library.ts";
-import { choices, preset, round, type Layer, type Phase, type Project } from "./model.ts";
+import { choices, fromMotion, makeClip, preset, round, type Layer, type Phase, type Project } from "./model.ts";
 import { schedule, type Film } from "./story.ts";
 
 export type Cast = {
@@ -38,7 +38,9 @@ export type Brief = {
   seed: number;
 };
 export type Step = { kind: string; duration: number; amount?: number };
-export type Cue = { id: string; start: number; In: Step; Loop: Step; Out: Step };
+/** Extra clips (effects) on a layer; start is seconds from the layer start. */
+export type Fx = { kind: string; start: number; duration: number; strength?: number };
+export type Cue = { id: string; start: number; In: Step; Loop: Step; Out: Step; fx?: Fx[] };
 export type Plan = { by: string; shots: Cue[][]; notes: string[] };
 export type Director = {
   name: string;
@@ -143,19 +145,33 @@ export function planLocal(brief: Brief): Plan {
         const e = pick("Exit", c.role);
         if (e) out = { kind: e.name, duration: Math.min(e.duration, 0.5) };
       }
+      // Punchier looks push entrances past their designed strength.
+      const punch = brief.look === "Impact" ? 125 : brief.look === "Neon" ? 115 : 100;
+      // A light sweep once the hero, logo or CTA has landed.
+      const fx: Fx[] = [];
+      if ((c.role === "Product" || c.role === "Logo" || c.role === "CTA") && rest > 1.1) {
+        fx.push({
+          kind: "Light Sweep",
+          start: round(Math.max(0, inDur + 0.15)),
+          duration: round(Math.min(c.role === "Product" ? 1.1 : 0.8, rest - 0.3)),
+          strength: brief.look === "Silk" ? 75 : brief.look === "Neon" ? 110 : 100,
+        });
+      }
       return {
         id: c.id,
         start,
-        In: move ? { kind: move.name, duration: round(inDur) } : none,
+        In: move ? { kind: move.name, duration: round(inDur), amount: punch } : none,
         Loop: loop,
         Out: out,
+        ...(fx.length ? { fx } : {}),
       };
     });
     for (const c of free) {
       const lead = c.group && leaders.get(c.group);
       if (lead && lead !== c && c.role !== "Background") {
         const cue = cues.find((x) => x.id === lead.id)!;
-        cues.push({ ...cue, id: c.id });
+        // Followers move with the leader; the sweep stays on the leader only.
+        cues.push({ ...cue, id: c.id, fx: undefined });
       }
     }
     return cues;
@@ -259,7 +275,7 @@ export function applyPlan<T extends { scenes: Project[] }>(film: T, plan: Plan):
         layers: scene.layers.map((l): Layer => {
           const c = cues.get(l.id);
           if (!c) return l;
-          return {
+          const next = {
             ...l,
             start: Math.max(0, Math.min(c.start, l.end - 0.1)),
             motion: {
@@ -268,6 +284,10 @@ export function applyPlan<T extends { scenes: Project[] }>(film: T, plan: Plan):
               Out: motionOf("Out", c.Out, l.motion.Out),
             },
           };
+          const fx = (c.fx ?? [])
+            .filter((f) => valid("Loop", f.kind) && f.duration > 0)
+            .map((f) => ({ ...makeClip("Loop", f.kind, f.start, f.duration), strength: f.strength ?? 100 }));
+          return { ...next, clips: [...fromMotion(next), ...fx] };
         }),
       };
     }),

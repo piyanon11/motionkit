@@ -3,7 +3,7 @@ import {
   empty,
   layer,
   preset,
-  sample,
+  sample, sweeps,
   type Project,
   type Layer,
 } from "./model.ts";
@@ -119,8 +119,60 @@ export function draw(
     ctx.globalAlpha = v.opacity / 100;
     if (l.blend && l.blend !== "normal") ctx.globalCompositeOperation = l.blend;
     ctx.drawImage(im, -im.width / 2, -im.height / 2);
+    for (const s of sweeps(l, time)) glint(ctx, im, s);
     ctx.restore();
   }
+}
+let scratch: OffscreenCanvas | HTMLCanvasElement | undefined;
+/**
+ * Light Sweep: a soft bright band crossing the layer, kept inside its alpha
+ * (like AE's CC Light Sweep), added on top with a "lighter" blend.
+ */
+export function glint(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  im: CanvasImageSource & { width: number; height: number },
+  s: { p: number; strength: number; angle: number },
+) {
+  const w = im.width,
+    h = im.height;
+  if (!w || !h || s.strength <= 0) return;
+  scratch ??= typeof OffscreenCanvas === "function" ? new OffscreenCanvas(w, h) : document.createElement("canvas");
+  if (scratch.width < w || scratch.height < h) {
+    scratch.width = Math.max(scratch.width, w);
+    scratch.height = Math.max(scratch.height, h);
+  }
+  const g = scratch.getContext("2d") as CanvasRenderingContext2D;
+  g.globalCompositeOperation = "copy";
+  g.drawImage(im, 0, 0);
+  g.globalCompositeOperation = "source-in";
+  const r = (s.angle * Math.PI) / 180,
+    dx = Math.cos(r),
+    dy = Math.sin(r);
+  // Band travels along the sweep direction from fully before to fully after.
+  const reach = Math.abs(w * dx) + Math.abs(h * dy),
+    band = Math.max(24, reach * 0.3),
+    c = -reach / 2 - band + s.p * (reach + band * 2);
+  const cx = w / 2 + dx * c,
+    cy = h / 2 + dy * c;
+  const grad = g.createLinearGradient(cx - dx * band, cy - dy * band, cx + dx * band, cy + dy * band);
+  const a = Math.min(1, s.strength);
+  grad.addColorStop(0, "rgba(255,255,255,0)");
+  grad.addColorStop(0.3, `rgba(255,248,230,${a * 0.18})`);
+  grad.addColorStop(0.45, `rgba(255,252,240,${a * 0.7})`);
+  grad.addColorStop(0.5, `rgba(255,255,255,${a})`);
+  grad.addColorStop(0.55, `rgba(255,252,240,${a * 0.7})`);
+  grad.addColorStop(0.7, `rgba(255,248,230,${a * 0.18})`);
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, w, h);
+  const before = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = "lighter";
+  ctx.drawImage(scratch, 0, 0, w, h, -w / 2, -h / 2, w, h);
+  if (s.strength > 1) {
+    ctx.globalAlpha *= s.strength - 1;
+    ctx.drawImage(scratch, 0, 0, w, h, -w / 2, -h / 2, w, h);
+  }
+  ctx.globalCompositeOperation = before;
 }
 export function hit(
   p: Project,

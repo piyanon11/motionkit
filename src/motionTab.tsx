@@ -1,0 +1,163 @@
+// Inspector → Motion: the layer's motion clips, the selected clip's settings
+// and the picker that adds or swaps a move (click, or drag to the timeline).
+import { RotateCcw, Trash2 } from "lucide-react";
+import { amountOf, clamp, clipsOf, easing, round, type Clip, type Kind, type Layer, type Motion, type Phase } from "./model.ts";
+import { byName } from "./library.ts";
+import { drop, edit, place } from "./clipOps.ts";
+import { MotionPicker } from "./motionPicker.tsx";
+import { Field, Icon, Select } from "./controls.tsx";
+
+const labels: Record<Phase, string> = { In: "In · เข้า", Loop: "Loop · เน้น", Out: "Out · ออก" };
+
+export function MotionTab({
+  l,
+  phase,
+  setPhase,
+  count,
+  clip,
+  setClip,
+  each,
+  update,
+  preview,
+  time,
+  seek,
+}: {
+  l: Layer;
+  phase: Phase;
+  setPhase: (p: Phase) => void;
+  count: number;
+  clip?: string;
+  setClip?: (id: string) => void;
+  each?: (fn: (l: Layer) => Partial<Layer>) => void;
+  update: (patch: Partial<Layer>) => void;
+  preview: (phase: Phase, duration: number, from?: number) => void;
+  time: number;
+  seek: (t: number) => void;
+}) {
+  const clips = clipsOf(l),
+    length = round(l.end - l.start),
+    selected = clips.find((c) => c.id === clip);
+  const value =
+    selected?.phase === phase
+      ? selected.kind
+      : phase !== "Loop"
+        ? (clips.find((c) => c.phase === phase)?.kind ?? "None")
+        : "";
+  function pick(kind: Kind) {
+    const local = clamp(time - l.start, 0, length);
+    const at = phase === "Loop" && selected?.phase !== "Loop" ? local : undefined;
+    if (count > 1 && each) {
+      each((layer) => ({ clips: place(layer, phase, kind, at === undefined ? undefined : clamp(time - layer.start, 0, layer.end - layer.start)).clips }));
+      return;
+    }
+    const r = place(l, phase, kind, at, clip);
+    update({ clips: r.clips });
+    setClip?.(r.id ?? "");
+    const made = r.clips.find((c) => c.id === r.id);
+    if (made) preview(phase, made.duration, made.start);
+  }
+  const change = (patch: Partial<Clip>) => selected && update({ clips: edit(l, selected.id, patch) });
+  const lib = selected && byName(selected.kind);
+  const [name, unit, min, max] = amountOf(selected?.kind ?? "None");
+  return (
+    <section>
+      <div className="segments">
+        {(["In", "Loop", "Out"] as Phase[]).map((v) => (
+          <button className={phase === v ? "active" : ""} key={v} onClick={() => setPhase(v)}>
+            {labels[v]}
+          </button>
+        ))}
+      </div>
+      {count > 1 && <p className="note multiNote">ท่าที่เลือกจะใส่ให้ทั้ง {count} เลเยอร์ที่เลือกไว้</p>}
+      <div className="clipList" aria-label="Motion clips">
+        {clips.length ? (
+          [...clips]
+            .sort((a, b) => a.start - b.start)
+            .map((c) => (
+              <button
+                key={c.id}
+                className={"chip ph" + c.phase + (c.id === clip ? " on" : "") + (c.kind === "Light Sweep" ? " fx" : "")}
+                onClick={() => {
+                  setClip?.(c.id);
+                  setPhase(c.phase);
+                  seek(l.start + c.start);
+                }}
+              >
+                <b>{c.kind}</b>
+                <span>
+                  {round(c.start)}–{round(c.start + c.duration)}s
+                </span>
+              </button>
+            ))
+        ) : (
+          <p className="note">ยังไม่มีก้อน Motion · คลิกการ์ดด้านล่าง หรือลากการ์ดไปวางบนแถบเลเยอร์ในไทม์ไลน์</p>
+        )}
+      </div>
+      {selected && (
+        <div className="settings" key={selected.id}>
+          <div className="row">
+            <h3>{selected.kind}</h3>
+            <Icon
+              name="Reset clip"
+              onClick={() => change({ strength: 100, amount: undefined, ease: undefined, angle: undefined })}
+            >
+              <RotateCcw />
+            </Icon>
+            <Icon
+              name="Delete clip"
+              onClick={() => {
+                update({ clips: drop(l, selected.id) });
+                setClip?.("");
+              }}
+            >
+              <Trash2 />
+            </Icon>
+          </div>
+          <Field name="Start" unit="s" value={selected.start} min={0} max={length} step={0.05} change={(start) => change({ start })} />
+          <Field name="Duration" unit="s" value={selected.duration} min={0.1} max={length} step={0.05} change={(duration) => change({ duration })} />
+          <Field name="Strength" unit="%" value={selected.strength} min={0} max={200} change={(strength) => change({ strength })} />
+          {!lib && selected.kind !== "None" && (
+            <>
+              <Field
+                {...{ name, unit, min, max }}
+                value={selected.amount ?? amountOf(selected.kind)[4]}
+                change={(amount) => change({ amount })}
+              />
+              {["Slide", "Rise", "Light Sweep"].includes(selected.kind) && (
+                <Field
+                  name="Angle"
+                  unit="°"
+                  value={selected.angle ?? (selected.kind === "Light Sweep" ? 20 : 90)}
+                  min={0}
+                  max={360}
+                  change={(angle) => change({ angle })}
+                />
+              )}
+              {selected.period !== undefined && (
+                <Field
+                  name="Cycle"
+                  unit="s"
+                  value={selected.period}
+                  min={0.1}
+                  max={Math.max(4, selected.period)}
+                  step={0.1}
+                  change={(period) => change({ period })}
+                />
+              )}
+              <div className="field">
+                <span>Easing</span>
+                <Select
+                  name="Easing"
+                  values={easing}
+                  value={selected.ease ?? (selected.phase === "In" ? "Ease Out" : selected.phase === "Out" ? "Ease In" : "Ease In Out")}
+                  change={(ease) => change({ ease: ease as Motion["ease"] })}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      <MotionPicker phase={phase} value={value} pick={pick} />
+    </section>
+  );
+}

@@ -2,7 +2,28 @@
 // grid, each with a small looping preview of what the motion does.
 import { useEffect, useRef, useState } from "react";
 import { byName, movesFor, type MoveLook } from "./library.ts";
-import { choices, preset, sample, type Kind, type Layer, type Phase } from "./model.ts";
+import { choices, makeClip, preset, sample, sweeps, type Kind, type Layer, type Phase } from "./model.ts";
+import { MOTION_TYPE } from "./clipOps.ts";
+import { glint } from "./assets.ts";
+
+/** Tooltips for the built-in presets (library moves carry their own notes). */
+const notes: Record<string, string> = {
+  "Light Sweep": "แสงวิ่งผ่านชิ้นงานหนึ่งรอบต่อก้อน เหมาะกับสินค้า โลโก้ และตัวอักษรหนา",
+  Fade: "ค่อย ๆ ปรากฏ/จางหาย",
+  Slide: "เลื่อนเข้าจากด้านข้าง",
+  Pop: "ขยายเด้งขึ้นมา",
+  Zoom: "ซูมจากเล็กเป็นปกติ",
+  Turn: "หมุนเข้า",
+  Rush: "พุ่งเข้าจากขนาดใหญ่",
+  Pull: "ดึงจากใหญ่กลับมาที่เดิม",
+  Rise: "ลอยขึ้นพร้อมจางเข้า",
+  Float: "ลอยขึ้นลง",
+  Pulse: "ขยายเต้นเป็นจังหวะ",
+  Spin: "หมุนรอบตัว",
+  Swing: "แกว่งไปมา",
+  Shake: "สั่น",
+  Hover: "ลอยพร้อมเอียงเล็กน้อย",
+};
 
 const W = 76,
   H = 46,
@@ -28,6 +49,20 @@ function Thumb({ phase, kind }: { phase: Phase; kind: Kind }) {
     c.height = H * dpr;
     const { m, length, period } = cycle(phase, kind);
     const none = preset(phase === "In" ? "Loop" : "In", "None");
+    const d = phase === "Loop" ? (kind === "Light Sweep" ? length * 0.6 : length) : Math.min(m.duration, length);
+    const clip = makeClip(phase, kind, phase === "Out" ? length - d : phase === "Loop" && kind === "Light Sweep" ? length * 0.2 : 0, d);
+    // The card, drawn once so Light Sweep can light its pixels.
+    const card = document.createElement("canvas");
+    card.width = card.height = 44;
+    const g = card.getContext("2d")!;
+    g.scale(2, 2);
+    g.beginPath();
+    g.roundRect(0, 0, 22, 22, 5);
+    g.fillStyle = "#7df7ca";
+    g.fill();
+    g.fillStyle = "#0b1b15";
+    g.fillRect(5, 8, 12, 2);
+    g.fillRect(5, 13, 8, 2);
     const l: Layer = {
       id: "thumb",
       name: "",
@@ -41,6 +76,7 @@ function Thumb({ phase, kind }: { phase: Phase; kind: Kind }) {
       end: length,
       hidden: false,
       color: 0,
+      clips: [clip],
       motion: {
         In: phase === "In" ? m : { ...none, kind: "None" },
         Loop: phase === "Loop" ? m : { ...none, kind: "None" },
@@ -63,13 +99,9 @@ function Thumb({ phase, kind }: { phase: Phase; kind: Kind }) {
       ctx.rotate((v.rotation * Math.PI) / 180);
       ctx.scale(v.scale / 100, v.scale / 100);
       ctx.globalAlpha = Math.max(0, Math.min(1, v.opacity / 100));
-      ctx.beginPath();
-      ctx.roundRect(-11, -11, 22, 22, 5);
-      ctx.fillStyle = "#7df7ca";
-      ctx.fill();
-      ctx.fillStyle = "#0b1b15";
-      ctx.fillRect(-6, -3, 12, 2);
-      ctx.fillRect(-6, 2, 8, 2);
+      ctx.scale(0.5, 0.5);
+      ctx.drawImage(card, -22, -22);
+      for (const sw of sweeps(l, t)) glint(ctx, card, { ...sw, strength: Math.min(1, sw.strength * 1.2) });
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
@@ -90,7 +122,17 @@ export function MotionPicker({
   const [look, setLook] = useState<MoveLook | "All">("All");
   const moves = movesFor(phase).filter((m) => look === "All" || m.looks.includes(look));
   const card = (k: Kind, label: string, note?: string, energy?: number) => (
-    <button key={k} aria-pressed={value === k} title={note} onClick={() => pick(k)}>
+    <button
+      key={k}
+      aria-pressed={value === k}
+      title={(note ?? notes[k] ?? k) + (k === "None" ? "" : "\nคลิกเพื่อใส่ หรือลากไปวางบนไทม์ไลน์ของเลเยอร์")}
+      onClick={() => pick(k)}
+      draggable={k !== "None"}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(MOTION_TYPE, phase + "|" + k);
+        e.dataTransfer.effectAllowed = "copy";
+      }}
+    >
       {k === "None" ? <span className="thumb none">—</span> : <Thumb phase={phase} kind={k} />}
       <b>{label}</b>
       {energy ? <i>{"●".repeat(energy)}</i> : null}
