@@ -1446,3 +1446,167 @@ progress {
 .mclip .level em {
   right: 20px;
 }
+/* Scene camera lane */
+.lane.camera {
+  background: #15191b;
+  border-bottom: 1px solid #33393d;
+}
+.camLabel {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  color: #c9b6ff;
+}
+.camLabel select {
+  margin-left: auto;
+  margin-right: 0.4em;
+  max-width: 6.5em;
+  font-size: 0.85em;
+  background: #262b2f;
+  color: #e6e1f7;
+  border: 1px solid #3d4448;
+  border-radius: 6px;
+  padding: 0.15em 0.3em;
+}
+.clip.camBar {
+  background: repeating-linear-gradient(90deg, #1f2427 0 12px, #22282b 12px 24px);
+  border: 1px dashed #3b4246;
+  cursor: crosshair;
+}
+.camBar .mclip.phLoop {
+  --ph: linear-gradient(90deg, #5b3fc4, #8d6cf0);
+}
+/* Transform box and pivot over the canvas */
+.frame {
+  position: relative;
+}
+.tbox {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.tbox .outline {
+  fill: none;
+  stroke: #36a3ff;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.2px;
+}
+.tbox .corner,
+.tbox .side,
+.tbox .rot {
+  fill: #fff;
+  stroke: #1b7fe0;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.2px;
+  pointer-events: all;
+}
+.tbox .side {
+  fill: #d8ecff;
+}
+.tbox .rot {
+  cursor: grab;
+  fill: #36a3ff;
+}
+.tbox .pivot {
+  pointer-events: all;
+  cursor: move;
+}
+.tbox .pivot circle {
+  fill: #ffffff33;
+  stroke: #ffb020;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.6px;
+}
+.tbox .pivot line {
+  stroke: #ffb020;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.6px;
+}
+/* Layer groups */
+.groupRow {
+  display: flex;
+  align-items: center;
+  height: clamp(38px, 5vh, 56px);
+  padding: 0 0.28rem 0 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 9px;
+  background: #1a1f22;
+  color: #d9c58a;
+}
+.groupRow:hover {
+  background: #202528;
+}
+.groupRow.selected {
+  background: #33301f;
+  color: #ffd66b;
+}
+.groupRow.overInto {
+  outline: 2px solid var(--mint);
+  outline-offset: -2px;
+}
+.groupRow .label {
+  gap: 0.55rem;
+  font-weight: 600;
+}
+.groupRow .label em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 0.75em;
+  opacity: 0.7;
+  background: #ffffff14;
+  border-radius: 9px;
+  padding: 0 0.5em;
+}
+.groupRow .fold {
+  width: 1.6em;
+  min-width: 1.6em;
+}
+.groupRow .del {
+  display: none;
+}
+.groupRow:hover .del {
+  display: flex;
+}
+.groupName {
+  flex: 1;
+  background: #111;
+  color: inherit;
+  border: 1px solid var(--mint);
+  border-radius: 6px;
+  padding: 0.2em 0.4em;
+}
+.layer.inGroup {
+  margin-left: 1.1rem;
+  border-left: 2px solid #5a4d25;
+  border-radius: 0 9px 9px 0;
+}
+.director .fromFiles {
+  display: flex;
+  align-items: center;
+  gap: 0.9em;
+  width: 100%;
+  text-align: left;
+  padding: 0.9em 1em;
+  border: 1px solid #2f5247;
+  border-radius: 10px;
+  background: #1c2b27;
+  margin-bottom: 1em;
+}
+.director .fromFiles span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  font-size: 0.88em;
+  color: #b9c4c1;
+}
+.director .fromFiles b {
+  color: var(--mint);
+  font-size: 1.05em;
+}
+.director h3 {
+  margin: 0.4em 0 0.2em;
+  font-size: 0.95em;
+}

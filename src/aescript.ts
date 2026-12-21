@@ -1,5 +1,5 @@
 // Pure parts of the After Effects kit (no DOM), shared with tests.
-import { animated, bake, clipsOf, maskBox, type Layer, type Mask } from "./model.ts";
+import { animated, bake, clipsOf, maskBox, reveals, type Layer, type Mask, type Transform } from "./model.ts";
 import { aeEase, props, type Key, type Prop } from "./keys.ts";
 
 export type AEKey = {
@@ -10,8 +10,8 @@ export type AEKey = {
   out: [number, number];
 };
 /** Keys in comp time with AE speed/influence; presets are baked first. */
-export function aeTrack(l: Layer, fps: number) {
-  const src = animated(l) ? bake(l, fps) : l;
+export function aeTrack(l: Layer, fps: number, at?: (t: number) => Transform) {
+  const src = at || animated(l) ? bake(l, fps, at) : l;
   const keys: Partial<Record<Prop, AEKey[]>> = {};
   const statics = {
     x: src.x,
@@ -45,6 +45,29 @@ export function aeTrack(l: Layer, fps: number) {
 }
 const round = (v: number) => Math.round(v * 10000) / 10000;
 
+/**
+ * Wipe / Iris clips as AE Linear Wipe / Iris Wipe keys (comp time). Wipe
+ * Angle is turned so the revealed side matches the preview.
+ */
+export function aeWipes(l: Layer, w: number, h: number) {
+  const out: { kind: "Wipe" | "Iris"; angle: number; feather: number; keys: { t: number; v: number }[] }[] = [];
+  for (const c of clipsOf(l)) {
+    if (c.kind !== "Wipe" && c.kind !== "Iris") continue;
+    const soft = ((c.amount ?? 10) / 100) * Math.min(2, c.strength / 100);
+    const keys = [];
+    for (let i = 0; i <= 6; i++) {
+      const t = l.start + c.start + (c.duration * i) / 6;
+      const r = reveals(l, t).find((v) => v.kind === c.kind);
+      const shown = r?.shown ?? 1;
+      keys.push({
+        t: round(t),
+        v: c.kind === "Wipe" ? round(100 * (1 - shown)) : round((Math.hypot(w, h) / 2) * shown * (1 + soft)),
+      });
+    }
+    out.push({ kind: c.kind as "Wipe" | "Iris", angle: ((c.angle ?? 0) + 270) % 360, feather: round(soft * Math.max(w, h)), keys });
+  }
+  return out;
+}
 /**
  * Light Sweep clips as CC Light Sweep keys: the band centre crosses the
  * layer once per pass (layer pixels, comp time), held between passes.
@@ -177,6 +200,14 @@ try{
     fx.property("Direction").setValue(l.sweep.direction);fx.property("Width").setValue(l.sweep.width);fx.property("Sweep Intensity").setValue(l.sweep.intensity);
     for(var q=0;q<l.sweep.keys.length;q++){var sk=l.sweep.keys[q];ce.setValueAtTime(sk.t,[sk.x,sk.y]);if(sk.hold)ce.setInterpolationTypeAtKey(ce.nearestKeyIndex(sk.t),KeyframeInterpolationType.LINEAR,KeyframeInterpolationType.HOLD);}}catch(e){}
    if(l.blend)try{layer.blendingMode=BlendingMode[l.blend];}catch(e){}
+   if(l.anchor)try{var ap=layer.property("ADBE Transform Group").property("ADBE Anchor Point");ap.setValue([ap.value[0]+l.anchor[0],ap.value[1]+l.anchor[1]]);}catch(e){}
+   if(l.skew)for(var sq=0;sq<l.skew.length;sq++)try{var tf=layer.property("ADBE Effect Parade").addProperty("ADBE Geometry2");
+    (tf.property("Skew")||tf.property("ADBE Geometry2-0005")).setValue(l.skew[sq][0]);(tf.property("Skew Axis")||tf.property("ADBE Geometry2-0006")).setValue(l.skew[sq][1]);tf.name="Skew";}catch(e){}
+   if(l.wipes)for(var wq=0;wq<l.wipes.length;wq++)try{var wp=l.wipes[wq],wf=layer.property("ADBE Effect Parade").addProperty(wp.kind=="Wipe"?"ADBE Linear Wipe":"ADBE Iris Wipe");
+    if(wp.kind=="Wipe"){wf.property("ADBE Linear Wipe-0002").setValue(wp.angle);wf.property("ADBE Linear Wipe-0003").setValue(wp.feather);var wc=wf.property("ADBE Linear Wipe-0001");}
+    else{try{wf.property("ADBE Iris Wipe-0002").setValue(32);}catch(e){}try{wf.property("ADBE Iris Wipe-0007").setValue(wp.feather);}catch(e){}var wc=wf.property("ADBE Iris Wipe-0003");}
+    for(var wk=0;wk<wp.keys.length;wk++)wc.setValueAtTime(wp.keys[wk].t,wp.keys[wk].v);}catch(e){}
+   if(l.blur){layer.motionBlur=true;comp.motionBlur=true;}
    if(l.text){var tl=comp.layers.addText(l.text.value),doc=tl.property("ADBE Text Properties").property("ADBE Text Document").value;
     try{doc.font=l.text.font;}catch(e){}
     doc.fontSize=l.text.size;doc.fillColor=l.text.color;doc.applyFill=true;doc.applyStroke=false;doc.tracking=l.text.tracking;

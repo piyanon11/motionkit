@@ -20,6 +20,13 @@ import {
   Layers,
   Clock,
   Trash2,
+  Video,
+  Folder,
+  FolderOpen,
+  ChevronRight,
+  ChevronDown,
+  Group as GroupIcon,
+  Ungroup as UngroupIcon,
 } from "lucide-react";
 import {
   base,
@@ -27,6 +34,10 @@ import {
   markers,
   round,
   clamp,
+  cameraClip,
+  cameraMoves,
+  cameraNotes,
+  preset,
   type Project,
   type Layer,
   type Aspect,
@@ -37,6 +48,8 @@ import { keyTimes, near } from "./keys.ts";
 import "./master.css";
 import { useComposition } from "./media.ts";
 import { hit, type Assets } from "./assets.ts";
+import { TransformBox } from "./transformBox.tsx";
+import { group as makeGroup, membersOf, moveInto, moveTo, rename, runs, ungroup } from "./groups.ts";
 import { Icon, Select, Slider, drag } from "./controls.tsx";
 export type Studio = {
   p: Project;
@@ -99,16 +112,19 @@ export function LayerList({
       s.pick(range, s.id);
     } else s.select(l.id);
   }
+  const [closed, setClosed] = useState<string[]>([]);
+  const [naming, setNaming] = useState<string | null>(null);
   function drop(target: Layer, after: boolean, dragged: string) {
-    // Dragging a selected row moves the whole selection, keeping its order.
+    // Dragging a selected row moves the whole selection, keeping its order;
+    // landing between members of a group puts the layers into it.
     const moving = s.ids.includes(dragged) ? s.ids : [dragged];
-    if (moving.includes(target.id)) return;
-    const rest = layers.filter((x) => !moving.includes(x.id)),
-      block = layers.filter((x) => moving.includes(x.id));
-    const at = rest.indexOf(target) + (after ? 1 : 0);
-    rest.splice(at, 0, ...block);
-    s.change({ ...s.p, layers: rest });
+    s.change({ ...s.p, layers: moveTo(layers, moving, target.id, after) });
   }
+  const groupNow = () => {
+    const next = makeGroup(layers, s.ids);
+    s.change({ ...s.p, layers: next });
+  };
+  const anyGrouped = layers.some((l) => s.ids.includes(l.id) && l.group);
   const hiddenAll = many && layers.filter((l) => s.ids.includes(l.id)).every((l) => l.hidden);
   return (
     <aside className="layers">
@@ -135,15 +151,113 @@ export function LayerList({
           >
             {hiddenAll ? <EyeOff /> : <Eye />}
           </Icon>
+          <Icon name="Group selected layers (⌘G)" onClick={groupNow}>
+            <GroupIcon />
+          </Icon>
           <Icon name="Delete selected layers" onClick={() => remove(s.ids)}>
             <Trash2 />
           </Icon>
         </div>
       )}
+      {!many && anyGrouped && (
+        <div className="multi">
+          <span>อยู่ในกลุ่ม {layers.find((l) => l.id === s.id)?.group}</span>
+          <Icon name="Ungroup (⇧⌘G)" onClick={() => s.change({ ...s.p, layers: ungroup(layers, s.ids) })}>
+            <UngroupIcon />
+          </Icon>
+        </div>
+      )}
       <div className="layerRows">
-        {layers.map((l) => (
+        {runs(layers).map(({ l, head, inGroup }) => [
+          head && l.group ? (
+            <div
+              key={"g:" + l.group + l.id}
+              className={
+                "groupRow " +
+                (membersOf(layers, l.group).every((x) => s.ids.includes(x)) ? "selected " : "") +
+                (over?.id === "g:" + l.group ? "overInto" : "")
+              }
+              draggable
+              onDragStart={(e) => {
+                const ids = membersOf(layers, l.group!);
+                s.pick(ids, ids[0]);
+                e.dataTransfer.setData("layer-id", ids[0]);
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes("layer-id")) return;
+                e.preventDefault();
+                if (over?.id !== "g:" + l.group) setOver({ id: "g:" + l.group, after: false });
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null);
+              }}
+              onDrop={(e) => {
+                const dragged = e.dataTransfer.getData("layer-id");
+                setOver(null);
+                if (!dragged) return;
+                const moving = s.ids.includes(dragged) ? s.ids : [dragged];
+                if (moving.every((x) => layers.find((y) => y.id === x)?.group === l.group)) return;
+                s.change({ ...s.p, layers: moveInto(layers, moving, l.group!) });
+              }}
+            >
+              <Icon
+                name={closed.includes(l.group) ? "Expand group" : "Collapse group"}
+                className="fold"
+                onClick={() =>
+                  setClosed(closed.includes(l.group!) ? closed.filter((g) => g !== l.group) : [...closed, l.group!])
+                }
+              >
+                {closed.includes(l.group) ? <ChevronRight /> : <ChevronDown />}
+              </Icon>
+              {naming === l.group ? (
+                <input
+                  className="groupName"
+                  autoFocus
+                  defaultValue={l.group}
+                  aria-label="Group name"
+                  onBlur={(e) => {
+                    s.change({ ...s.p, layers: rename(layers, l.group!, e.target.value) });
+                    setNaming(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                    if (e.key === "Escape") setNaming(null);
+                  }}
+                />
+              ) : (
+                <button
+                  className="label"
+                  title={l.group + "\nคลิก: เลือกทั้งกลุ่ม · ดับเบิลคลิก: เปลี่ยนชื่อ · ลาก: ย้ายทั้งกลุ่ม · ลากเลเยอร์มาวาง: ใส่เข้ากลุ่ม"}
+                  onClick={() => {
+                    const ids = membersOf(layers, l.group!);
+                    s.pick(ids, ids.includes(s.id) ? s.id : ids[0]);
+                  }}
+                  onDoubleClick={() => setNaming(l.group!)}
+                >
+                  {closed.includes(l.group) ? <Folder /> : <FolderOpen />}
+                  <span className="truncate">{l.group}</span>
+                  <em>{membersOf(layers, l.group).length}</em>
+                </button>
+              )}
+              <Icon name="Ungroup" className="del" onClick={() => s.change({ ...s.p, layers: ungroup(layers, [l.id]) })}>
+                <UngroupIcon />
+              </Icon>
+              <Icon
+                name={layers.filter((x) => x.group === l.group).every((x) => x.hidden) ? "Show group" : "Hide group"}
+                onClick={() => {
+                  const hide = !layers.filter((x) => x.group === l.group).every((x) => x.hidden);
+                  s.change({ ...s.p, layers: layers.map((x) => (x.group === l.group ? { ...x, hidden: hide } : x)) });
+                }}
+              >
+                {layers.filter((x) => x.group === l.group).every((x) => x.hidden) ? <EyeOff /> : <Eye />}
+              </Icon>
+            </div>
+          ) : null,
+          inGroup && closed.includes(l.group!) ? null : (
           <div
             className={
+              (inGroup ? "inGroup " : "") +
               "layer " +
               (s.ids.includes(l.id) ? "selected " : "") +
               (l.id === s.id && many ? "primary " : "") +
@@ -198,7 +312,8 @@ export function LayerList({
               {l.hidden ? <EyeOff /> : <Eye />}
             </Icon>
           </div>
-        ))}
+          ),
+        ])}
       </div>
       <button className="drop" onClick={add}>
         <Upload />
@@ -241,6 +356,19 @@ export function Stage({
   const canvas = useRef<HTMLCanvasElement>(null),
     [zoom, setZoom] = useState(1);
   const [safe, setSafe] = useState(false);
+  const [guides, setGuides] = useState<{ box: boolean; pivot: boolean }>(() => {
+    try {
+      return { box: true, pivot: false, ...JSON.parse(localStorage.getItem("motionkit.guides") ?? "{}") };
+    } catch {
+      return { box: true, pivot: false };
+    }
+  });
+  const toggleGuide = (k: "box" | "pivot") => {
+    const next = { ...guides, [k]: !guides[k] };
+    setGuides(next);
+    localStorage.setItem("motionkit.guides", JSON.stringify(next));
+  };
+  const chosen = s.p.layers.find((l) => l.id === s.id);
   const [w, h] = dimensions(s.p.ratio);
   useComposition(canvas, scenes ?? [s.p], s.assets, time, loopBack);
   function move(e: PointerEvent<HTMLCanvasElement>) {
@@ -255,12 +383,24 @@ export function Stage({
     );
     if (!l) return;
     seek(time);
-    s.select(l.id);
-    const x0 = base(l, "x", local),
-      y0 = base(l, "y", local);
-    drag(e, (x, y) =>
-      s.update({ x: round(x0 + x * k), y: round(y0 + y * k) }, l.id),
-    );
+    // A click picks the whole group (⌘/Ctrl-click: just this layer); dragging
+    // moves every picked layer together.
+    const ids =
+      e.metaKey || e.ctrlKey
+        ? [l.id]
+        : s.ids.includes(l.id) && s.ids.length > 1
+          ? s.ids
+          : l.group
+            ? membersOf(s.p.layers, l.group)
+            : [l.id];
+    if (ids.length > 1) s.pick(ids, l.id);
+    else s.select(l.id);
+    const start = s.p.layers
+      .filter((v) => ids.includes(v.id))
+      .map((v) => ({ id: v.id, x: base(v, "x", local), y: base(v, "y", local) }));
+    drag(e, (x, y) => {
+      for (const v of start) s.update({ x: round(v.x + x * k), y: round(v.y + y * k) }, v.id);
+    });
   }
   return (
     <main>
@@ -297,6 +437,30 @@ export function Stage({
           onClick={() => setSafe(!safe)}
         >
           Safe
+        </button>
+        <button
+          className="safeBtn"
+          aria-pressed={s.p.motionBlur !== false}
+          title="Motion blur: เบลอตามทิศทางตอนชิ้นงานเคลื่อนที่เร็ว (ใช้ทั้งพรีวิวและไฟล์ส่งออก)"
+          onClick={() => s.change({ ...s.p, motionBlur: s.p.motionBlur === false })}
+        >
+          Blur
+        </button>
+        <button
+          className="safeBtn"
+          aria-pressed={guides.box}
+          title="กรอบ Transform: มุม = ย่อ/ขยาย, กลางขอบ = เอียง, ปุ่มกลมด้านบน = หมุน"
+          onClick={() => toggleGuide("box")}
+        >
+          Box
+        </button>
+        <button
+          className="safeBtn"
+          aria-pressed={guides.pivot}
+          title="แกนหมุน (Anchor point): ลากเพื่อเปลี่ยนจุดหมุนและจุดย่อขยาย"
+          onClick={() => toggleGuide("pivot")}
+        >
+          Pivot
         </button>
         <div className="zoom">
           <Icon
@@ -338,6 +502,17 @@ export function Stage({
             onPointerDown={move}
             aria-label="Composition preview"
           />
+          {chosen && !scenes && (guides.box || guides.pivot) && (
+            <TransformBox
+              p={s.p}
+              assets={s.assets}
+              l={chosen}
+              time={local}
+              box={guides.box}
+              pivot={guides.pivot}
+              update={(patch) => s.update(patch, chosen.id)}
+            />
+          )}
         </div>
       </div>
       <div className="transport">
@@ -365,6 +540,66 @@ export function Stage({
         </Icon>
       </div>
     </main>
+  );
+}
+/** The scene camera: Push In / Pan / Drift … with parallax by layer depth. */
+function CameraLane({ s, time }: { s: Studio } & Player) {
+  const d = s.p.duration,
+    cam = s.p.camera ?? [];
+  const lane: Layer = {
+    id: "camera",
+    name: "Camera",
+    asset: "",
+    x: 0,
+    y: 0,
+    scale: 100,
+    rotation: 0,
+    opacity: 100,
+    start: 0,
+    end: d,
+    hidden: false,
+    color: 0,
+    clips: cam,
+    motion: { In: preset("In", "None"), Loop: preset("Loop", "None"), Out: preset("Out", "None") },
+  };
+  const studio: Studio = {
+    ...s,
+    update: (patch) => patch.clips && s.change({ ...s.p, camera: patch.clips }),
+    pickClip: (_, clip) => s.pickClip(s.id, clip),
+  };
+  return (
+    <div className="lane camera" style={{ ["--rows" as string]: clipRows(lane) }}>
+      <div className="label camLabel">
+        <Video size={15} />
+        <span className="truncate">Camera</span>
+        <select
+          aria-label="Add camera move"
+          title="เพิ่มการเคลื่อนกล้องทั้งฉากที่หัวอ่าน ชั้นหน้าขยับมากกว่าชั้นหลัง (Parallax)"
+          value=""
+          onChange={(e) => {
+            const kind = e.target.value;
+            if (!kind) return;
+            const length = kind === "Cam Shake" ? 0.6 : Math.min(d, Math.max(1.5, d * 0.6));
+            const start = clamp(kind === "Cam Shake" ? time : Math.min(time, d - length), 0, Math.max(0, d - length));
+            const c = cameraClip(kind, start, Math.min(length, d));
+            s.change({ ...s.p, camera: [...cam, c] });
+            s.pickClip(s.id, c.id);
+          }}
+        >
+          <option value="">+ กล้อง</option>
+          {cameraMoves.map((k) => (
+            <option key={k} value={k} title={cameraNotes[k]}>
+              {k.slice(4)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="track">
+        <div className="clip camBar" style={{ left: 0, width: "100%" }}>
+          <ClipLane l={lane} s={studio} />
+        </div>
+      </div>
+    </div>
   );
 }
 export function Timeline({
@@ -431,16 +666,16 @@ export function Timeline({
     >
       <div className="timelineBar">
         <div className="modes">
-          {["Scene", "Master"].map((mode, i) => (
+          {["Master", "Scene"].map((mode) => (
             <button
               key={mode}
               aria-label={mode + " Timeline"}
-              aria-pressed={master === !!i}
+              aria-pressed={master === (mode === "Master")}
               onClick={() => {
-                if (master !== !!i) m.toggle();
+                if (master !== (mode === "Master")) m.toggle();
               }}
             >
-              {i === 0 && <Layers />}
+              {mode === "Scene" && <Layers />}
               {mode}
               <span>Timeline</span>
             </button>
@@ -496,6 +731,7 @@ export function Timeline({
                 </span>
               ))}
             </div>
+            <CameraLane s={s} time={time} seek={seek} />
             {s.p.layers.map((l) => (
               <div
                 key={l.id}

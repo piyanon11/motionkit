@@ -9,6 +9,7 @@ import {
   amountOf,
   clamp,
   easing,
+  matrixOf,
   preset,
   round,
   type Layer,
@@ -256,6 +257,30 @@ export function Inspector({
               {...{ l, time, update, seek, prop, name, unit, min, max, step }}
             />
           ))}
+          <Field name="Skew X" unit="°" min={-70} max={70} value={l.skewX ?? 0} change={(v) => update({ skewX: v })} />
+          <Field name="Skew Y" unit="°" min={-70} max={70} value={l.skewY ?? 0} change={(v) => update({ skewY: v })} />
+          <Field
+            name="Depth"
+            unit="%"
+            min={0}
+            max={150}
+            value={Math.round((l.depth ?? -1) * 100) < 0 ? 100 : Math.round((l.depth ?? 1) * 100)}
+            change={(v) => update({ depth: v / 100 })}
+          />
+          {(l.anchor || l.skewX || l.skewY) && (
+            <div className="row actions">
+              <button
+                title="ย้ายแกนหมุนกลับกลางภาพ และล้างการเอียง (ภาพไม่ขยับตำแหน่ง)"
+                onClick={() => {
+                  // Keep the picture's centre where it is on screen.
+                  const [, , , , e, f] = matrixOf({ x: l.x, y: l.y, scale: l.scale, rotation: l.rotation, opacity: 100 }, l);
+                  update({ anchor: undefined, skewX: undefined, skewY: undefined, x: round(e), y: round(f) });
+                }}
+              >
+                Reset pivot / skew
+              </button>
+            </div>
+          )}
           <KeyEase {...{ l, time, update, seek }} />
           <KeyActions l={l} update={update} />
           <MaskTools l={l} update={update} />

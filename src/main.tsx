@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Upload,
@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { applyPlan, briefOf, localDirector } from "./director.ts";
 import { beats } from "./rhythm.ts";
+import { beatGrid } from "./clipOps.ts";
+import { group, ungroup } from "./groups.ts";
 import type { MoveLook } from "./library.ts";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
@@ -375,6 +377,17 @@ function Editor({ initial }: { initial: Session }) {
     setFocus(false);
     open("");
   }
+  // Beat Hit: music onsets mapped into each layer's own time for this scene.
+  const grid = useMemo(() => {
+    const music = film.music,
+      audio = music && !music.muted ? assets.current[music.id]?.audio : undefined;
+    return audio ? (beats(audio, music!.offset ?? 0, total(film)) as number[]) : ([] as number[]);
+  }, [film.music, film.music && assets.current[film.music.id]?.audio, total(film)]);
+  beatGrid.of = (l) => {
+    if (!grid.length) return undefined;
+    const from = schedule(film.scenes)[film.index].start + l.start;
+    return grid.map((b) => Math.round((b - from) * 1000) / 1000).filter((b) => b >= 0 && b <= l.end - l.start);
+  };
   const s: Studio = {
     p,
     id,
@@ -447,6 +460,12 @@ function Editor({ initial }: { initial: Session }) {
         e.preventDefault();
         play();
       }
+      if ((e.key === "Backspace" || e.key === "Delete") && clipId && p.camera?.some((c) => c.id === clipId)) {
+        e.preventDefault();
+        change({ ...p, camera: p.camera.filter((c) => c.id !== clipId) });
+        setClipId("");
+        return;
+      }
       if ((e.key === "Backspace" || e.key === "Delete") && selected && clipsOf(selected).some((c) => c.id === clipId)) {
         e.preventDefault();
         update({ clips: clipsOf(selected).filter((c) => c.id !== clipId) });
@@ -463,6 +482,11 @@ function Editor({ initial }: { initial: Session }) {
         e.preventDefault();
         select(selected ? id : p.layers[0].id);
         setPicked(p.layers.map((l) => l.id));
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "g" && selected) {
+        e.preventDefault();
+        change({ ...p, layers: e.shiftKey ? ungroup(p.layers, ids) : group(p.layers, ids) });
+        return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d" && selected) {
         e.preventDefault();
@@ -752,14 +776,14 @@ function Editor({ initial }: { initial: Session }) {
         </button>
         <button
           className="outline"
-          title="ให้ Motion Director จัดท่าเข้า จังหวะ และเวลาอ่านใหม่ทั้งงาน (ทำงานในเครื่อง)"
+          title="Smart Auto Motion: สร้างงานใหม่จากไฟล์ หรือจัด Motion ของงานนี้ใหม่ทั้งหมด (ทำงานในเครื่อง)"
           onClick={() => {
             setDirecting(null);
             open("director");
           }}
         >
           <Sparkles />
-          <span>AI Director</span>
+          <span>Smart Auto Motion</span>
         </button>
         <button className="outline" aria-label="Import" onClick={add}>
           <Upload />
@@ -1086,10 +1110,24 @@ function Editor({ initial }: { initial: Session }) {
         </Dialog>
       )}
       {modal === "director" && (
-        <Dialog title="AI Director" close={close}>
+        <Dialog title="Smart Auto Motion" close={close}>
           <div className="director">
+            <button
+              className="fromFiles"
+              onClick={() => {
+                close();
+                add();
+              }}
+            >
+              <Upload />
+              <span>
+                <b>สร้างจากไฟล์</b>
+                เลือกภาพ PSD AI หรือวิดีโอ แล้วระบบแบ่งฉาก วางเลย์เอาต์ ตัดตามเพลง และใส่ Motion ให้ทั้งงาน
+              </span>
+            </button>
+            <h3>จัด Motion งานนี้ใหม่</h3>
             <p className="note">
-              เลือกแนว แล้ว Director จะจัดลำดับการเข้าของแต่ละชิ้น (พื้นหลัง → สินค้า → โลโก้ → พาดหัว → CTA)
+              เลือกแนว แล้วระบบจะจัดลำดับการเข้าของแต่ละชิ้น (พื้นหลัง → สินค้า → โลโก้ → พาดหัว → CTA)
               เลือกท่าจาก Motion Library ตามบทบาท ตั้งจังหวะให้ตรงเพลง และเว้นเวลาให้อ่านข้อความทัน
               ชิ้นที่ล็อกไว้ เลเยอร์ที่มี Keyframe และเลเยอร์ที่ไม่มีบทบาทจะไม่ถูกแตะ กดซ้ำเพื่อสุ่มชุดใหม่ หรือ Undo เพื่อย้อน
               ทำงานในเครื่องนี้ทั้งหมด ไม่ส่งไฟล์ออกไปไหน

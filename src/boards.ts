@@ -9,8 +9,40 @@ export type Board = {
   photo?: Blob;
   customSize?: boolean;
   fill?: boolean;
+  /** Built-in picture under public/ when it is not boards/<id>.jpg. */
+  src?: string;
 };
 export const defaults: Board[] = [
+  {
+    id: "screen-169",
+    name: "จอแนวนอน 16:9",
+    width: 1920,
+    height: 1080,
+    src: "boards/screen-169.svg",
+    faces: [
+      [
+        [200, 62],
+        [540, 84],
+        [540, 262],
+        [200, 272],
+      ],
+    ],
+  },
+  {
+    id: "screen-916",
+    name: "จอแนวตั้ง 9:16",
+    width: 1080,
+    height: 1920,
+    src: "boards/screen-916.svg",
+    faces: [
+      [
+        [318, 75],
+        [432, 81],
+        [432, 280],
+        [318, 286],
+      ],
+    ],
+  },
   {
     id: "81",
     name: "Bravo BKK",

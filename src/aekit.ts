@@ -2,10 +2,10 @@
 // AE project with real keyframes, masks, footage and music, then saves an .aep.
 // Everything the web editor shows maps onto stock AE features, so the script
 // needs no plug-ins. Never evaluate user text inside the script: data is JSON.
-import { dimensions } from "./model.ts";
+import { animated, dimensions, posed } from "./model.ts";
 import type { Assets } from "./assets.ts";
 import { pixels } from "./paint.ts";
-import { aeSweeps, aeTrack, maskShape, script } from "./aescript.ts";
+import { aeSweeps, aeTrack, aeWipes, maskShape, script } from "./aescript.ts";
 import { schedule, total, type Film } from "./story.ts";
 
 const aeBlend: Record<string, string> = {
@@ -98,8 +98,17 @@ export async function aeKit(
         start: l.start,
         end: l.end,
         enabled: !l.hidden,
-        ...aeTrack(l, fps),
+        // The scene camera is folded into each layer's own keys.
+        ...aeTrack(l, fps, p.camera?.length ? (t) => posed(p, p.layers.indexOf(l), t) : undefined),
         sweep: aeSweeps(l, size[0], size[1]),
+        wipes: aeWipes(l, size[0], size[1]),
+        anchor: l.anchor && [l.anchor.x, l.anchor.y],
+        // AE's Transform effect has one skew with an axis: X shears along 0°, Y along 90°.
+        skew: [
+          ...(l.skewX ? [[-l.skewX, 0]] : []),
+          ...(l.skewY ? [[l.skewY, 90]] : []),
+        ],
+        blur: p.motionBlur !== false && animated(l),
         mask: l.mask && {
           ...maskShape(l.mask, size[0], size[1]),
           feather: l.mask.feather,
