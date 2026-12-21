@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="844" viewBox="0 0 1500 844">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2448"/>
+      <stop offset="0.55" stop-color="#5a4f7c"/>
+      <stop offset="1" stop-color="#e59a6b"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2a35"/>
+      <stop offset="1" stop-color="#121217"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#9fd2ff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#9fd2ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1500" height="844" fill="url(#sky)"/>
+  <!-- far skyline -->
+  <g fill="#2a2c4a">
+    <rect x="0" y="420" width="90" height="300"/><rect x="80" y="360" width="70" height="360"/>
+    <rect x="150" y="450" width="60" height="270"/><rect x="1130" y="380" width="80" height="340"/>
+    <rect x="1210" y="300" width="95" height="420"/><rect x="1305" y="430" width="70" height="290"/>
+    <rect x="1375" y="350" width="125" height="370"/>
+  </g>
+  <g fill="#ffd88a" opacity="0.55">
+    <rect x="95" y="380" width="8" height="10"/><rect x="115" y="410" width="8" height="10"/><rect x="95" y="450" width="8" height="10"/>
+    <rect x="1225" y="330" width="9" height="11"/><rect x="1250" y="370" width="9" height="11"/><rect x="1280" y="330" width="9" height="11"/>
+    <rect x="1390" y="380" width="9" height="11"/><rect x="1420" y="420" width="9" height="11"/><rect x="1450" y="380" width="9" height="11"/>
+  </g>
+  <!-- near buildings -->
+  <rect x="0" y="560" width="260" height="200" fill="#1d1e33"/>
+  <rect x="1190" y="540" width="310" height="220" fill="#1d1e33"/>
+  <!-- road -->
+  <rect x="0" y="700" width="1500" height="144" fill="url(#road)"/>
+  <g fill="#e8e3d0" opacity="0.6">
+    <rect x="80" y="780" width="120" height="8"/><rect x="380" y="780" width="120" height="8"/>
+    <rect x="680" y="780" width="120" height="8"/><rect x="980" y="780" width="120" height="8"/><rect x="1280" y="780" width="120" height="8"/>
+  </g>
+  <!-- billboard structure (screen face quad ×2: 400,124 1080,168 1080,524 400,544) -->
+  <ellipse cx="740" cy="340" rx="520" ry="300" fill="url(#halo)"/>
+  <rect x="712" y="530" width="56" height="190" fill="#3b3f4a"/>
+  <rect x="690" y="700" width="100" height="20" fill="#2c2f38"/>
+  <polygon points="384,106 1096,152 1096,540 384,562" fill="#14161c"/>
+  <polygon points="384,106 1096,152 1096,160 384,116" fill="#3a3e48"/>
+  <polygon points="400,124 1080,168 1080,524 400,544" fill="#0b0d12"/>
+  <polygon points="400,124 1080,168 1080,300 400,300" fill="url(#glow)"/>
+  <g fill="#cfd8ff">
+    <circle cx="470" cy="100" r="5"/><circle cx="740" cy="118" r="5"/><circle cx="1010" cy="136" r="5"/>
+  </g>
+  <!-- trees / foreground -->
+  <g fill="#10131a">
+    <rect x="192" y="640" width="14" height="80"/><rect x="1302" y="640" width="14" height="80"/>
+    <circle cx="160" cy="640" r="48"/><circle cx="215" cy="610" r="58"/><circle cx="262" cy="648" r="44"/><circle cx="200" cy="665" r="40"/>
+    <circle cx="1262" cy="645" r="46"/><circle cx="1315" cy="606" r="60"/><circle cx="1368" cy="642" r="48"/><circle cx="1312" cy="668" r="42"/>
+  </g>
+  <g fill="#ffcf73">
+    <circle cx="560" cy="742" r="6"/><circle cx="600" cy="742" r="6"/>
+    <circle cx="960" cy="752" r="6"/><circle cx="1000" cy="752" r="6"/>
+  </g>
+</svg>
