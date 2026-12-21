@@ -3,8 +3,12 @@ import {
   empty,
   layer,
   preset,
-  sample, sweeps,
+  matrixOf,
+  posed,
+  reveals,
+  sweeps,
   type Project,
+  type Transform,
   type Layer,
 } from "./model.ts";
 import { illustrator, movieAsset, type Movie } from "./media.ts";
@@ -106,22 +110,114 @@ export function draw(
   ctx.imageSmoothingQuality = "high";
   ctx.fillStyle = p.background ?? "#ffffff";
   ctx.fillRect(0, 0, w, h);
+  const blur = p.motionBlur !== false;
   for (let i = p.layers.length - 1; i >= 0; i--) {
     const l = p.layers[i];
     if (l.hidden || time < l.start || (time >= l.end && l.end !== p.duration))
       continue;
-    const v = sample(l, time),
-      im = pixels(l, assets, time);
-    ctx.save();
-    ctx.translate(v.x, v.y);
-    ctx.rotate((v.rotation * Math.PI) / 180);
-    ctx.scale(v.scale / 100, v.scale / 100);
-    ctx.globalAlpha = v.opacity / 100;
-    if (l.blend && l.blend !== "normal") ctx.globalCompositeOperation = l.blend;
-    ctx.drawImage(im, -im.width / 2, -im.height / 2);
-    for (const s of sweeps(l, time)) glint(ctx, im, s);
-    ctx.restore();
+    const im = pixels(l, assets, time),
+      v = posed(p, i, time);
+    // Motion blur: a 180° shutter at 30 fps (1/60 s) sampled in steps
+    // small enough that the trail reads as one smear.
+    let steps = 1;
+    if (blur && time - SHUTTER >= l.start) {
+      const before = posed(p, i, time - SHUTTER),
+        size = (Math.max(im.width, im.height) * v.scale) / 200;
+      const travel =
+        Math.hypot(v.x - before.x, v.y - before.y) +
+        (Math.abs(v.scale - before.scale) / Math.max(1, v.scale)) * size +
+        ((Math.abs(v.rotation - before.rotation) * Math.PI) / 180) * size;
+      if (travel > 3) steps = Math.min(12, Math.ceil(travel / 4));
+    }
+    const base = ctx.getTransform();
+    for (let k = 0; k < steps; k++) {
+      const t = steps === 1 ? time : time - (SHUTTER * k) / (steps - 1);
+      const pose = k === 0 ? v : posed(p, i, t);
+      // Each copy adds 1/steps of the opacity so overlaps add up to it.
+      const alpha = clamp01(pose.opacity / 100);
+      paintLayer(ctx, l, im, pose, t, steps === 1 ? alpha : 1 - Math.pow(1 - alpha, 1 / steps), k === 0);
+      ctx.setTransform(base);
+    }
   }
+}
+const SHUTTER = 1 / 60;
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+function paintLayer(
+  ctx: CanvasRenderingContext2D,
+  l: Layer,
+  im: HTMLCanvasElement,
+  v: Transform,
+  time: number,
+  alpha: number,
+  shine = true,
+) {
+  if (alpha <= 0.001) return;
+  const src = masked(im, reveals(l, time));
+  if (!src) return;
+  ctx.save();
+  ctx.transform(...matrixOf(v, l));
+  ctx.globalAlpha = alpha;
+  if (l.blend && l.blend !== "normal") ctx.globalCompositeOperation = l.blend;
+  ctx.drawImage(src, -im.width / 2, -im.height / 2, im.width, im.height);
+  if (shine) for (const s of sweeps(l, time)) glint(ctx, src, s);
+  ctx.restore();
+}
+const scratches = new Map<string, HTMLCanvasElement | OffscreenCanvas>();
+function canvasOf(w: number, h: number, tag: string) {
+  const id = tag + w + "x" + h;
+  let c = scratches.get(id);
+  if (!c) {
+    if (scratches.size > 12) scratches.clear();
+    c = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+    scratches.set(id, c);
+  }
+  return c;
+}
+/**
+ * Wipe / Iris: the image with a soft-edged reveal mask (null = fully hidden,
+ * the image itself = nothing to mask).
+ */
+export function masked(
+  im: HTMLCanvasElement,
+  list: ReturnType<typeof reveals>,
+): HTMLCanvasElement | null {
+  if (!list.length || list.every((r) => r.shown >= 1)) return im;
+  if (list.some((r) => r.shown <= 0)) return null;
+  const w = im.width,
+    h = im.height;
+  const c = canvasOf(w, h, "mask"),
+    g = c.getContext("2d") as CanvasRenderingContext2D;
+  g.globalCompositeOperation = "copy";
+  g.drawImage(im, 0, 0);
+  g.globalCompositeOperation = "destination-in";
+  for (const r of list) {
+    if (r.shown >= 1) continue;
+    const f = Math.max(0.002, r.soft);
+    let grad: CanvasGradient;
+    if (r.kind === "Iris") {
+      const R = Math.hypot(w, h) / 2;
+      grad = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, R * (1 + f));
+      const e = r.shown;
+      grad.addColorStop(0, "#000");
+      grad.addColorStop(Math.max(0, Math.min(1, e - f * (1 - e))), "#000");
+      grad.addColorStop(Math.max(0.001, Math.min(1, e)), "rgba(0,0,0,0)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+    } else {
+      const a = (r.angle * Math.PI) / 180,
+        dx = Math.cos(a),
+        dy = Math.sin(a),
+        reach = Math.abs(w * dx) + Math.abs(h * dy);
+      grad = g.createLinearGradient(w / 2 - (dx * reach) / 2, h / 2 - (dy * reach) / 2, w / 2 + (dx * reach) / 2, h / 2 + (dy * reach) / 2);
+      const e = r.shown * (1 + f);
+      grad.addColorStop(0, e - f > 0 ? "#000" : "rgba(0,0,0,0)");
+      if (e - f > 0 && e - f < 1) grad.addColorStop(e - f, "#000");
+      if (e > 0 && e < 1) grad.addColorStop(e, "rgba(0,0,0,0)");
+      grad.addColorStop(1, e >= 1 ? "#000" : "rgba(0,0,0,0)");
+    }
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+  }
+  return c as HTMLCanvasElement;
 }
 let scratch: OffscreenCanvas | HTMLCanvasElement | undefined;
 /**
@@ -181,16 +277,18 @@ export function hit(
   x: number,
   y: number,
 ) {
-  return p.layers.find((l) => {
+  return p.layers.find((l, i) => {
     if (l.hidden || t < l.start || t > l.end) return false;
-    const v = sample(l, t),
-      im = pixels(l, assets, t),
-      r = (-v.rotation * Math.PI) / 180;
+    const v = posed(p, i, t),
+      im = pixels(l, assets, t);
     if (!v.scale || !v.opacity) return false;
-    const dx = ((x - v.x) * 100) / v.scale,
-      dy = ((y - v.y) * 100) / v.scale;
-    const ix = Math.floor(im.width / 2 + dx * Math.cos(r) - dy * Math.sin(r)),
-      iy = Math.floor(im.height / 2 + dy * Math.cos(r) + dx * Math.sin(r));
+    const [a, b, c, d, e, f] = matrixOf(v, l),
+      det = a * d - b * c;
+    if (!det) return false;
+    const px = x - e,
+      py = y - f;
+    const ix = Math.floor(im.width / 2 + (d * px - c * py) / det),
+      iy = Math.floor(im.height / 2 + (-b * px + a * py) / det);
     return (
       ix >= 0 &&
       iy >= 0 &&

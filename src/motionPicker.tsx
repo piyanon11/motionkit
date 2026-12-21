@@ -2,9 +2,9 @@
 // grid, each with a small looping preview of what the motion does.
 import { useEffect, useRef, useState } from "react";
 import { byName, movesFor, type MoveLook } from "./library.ts";
-import { choices, makeClip, preset, sample, sweeps, type Kind, type Layer, type Phase } from "./model.ts";
+import { choices, makeClip, preset, reveals, sample, sweeps, type Kind, type Layer, type Phase } from "./model.ts";
 import { MOTION_TYPE } from "./clipOps.ts";
-import { glint } from "./assets.ts";
+import { glint, masked } from "./assets.ts";
 
 /** Tooltips for the built-in presets (library moves carry their own notes). */
 const notes: Record<string, string> = {
@@ -23,6 +23,9 @@ const notes: Record<string, string> = {
   Swing: "แกว่งไปมา",
   Shake: "สั่น",
   Hover: "ลอยพร้อมเอียงเล็กน้อย",
+  Wipe: "ปาดเปิดด้วย Mask ตามมุมที่ตั้ง ขอบนุ่มปรับได้",
+  Iris: "เปิดเป็นวงกลมจากกลางชิ้นงาน",
+  "Beat Hit": "เด้งตามจังหวะเพลงทุกบีตในช่วงก้อน (ไม่มีเพลงใช้ทุก 0.5 วินาที)",
 };
 
 const W = 76,
@@ -49,7 +52,7 @@ function Thumb({ phase, kind }: { phase: Phase; kind: Kind }) {
     c.height = H * dpr;
     const { m, length, period } = cycle(phase, kind);
     const none = preset(phase === "In" ? "Loop" : "In", "None");
-    const d = phase === "Loop" ? (kind === "Light Sweep" ? length * 0.6 : length) : Math.min(m.duration, length);
+    const d = phase === "Loop" ? (kind === "Light Sweep" ? length * 0.6 : length) : Math.min(kind === "Wipe" || kind === "Iris" ? 0.8 : m.duration, length);
     const clip = makeClip(phase, kind, phase === "Out" ? length - d : phase === "Loop" && kind === "Light Sweep" ? length * 0.2 : 0, d);
     // The card, drawn once so Light Sweep can light its pixels.
     const card = document.createElement("canvas");
@@ -100,7 +103,8 @@ function Thumb({ phase, kind }: { phase: Phase; kind: Kind }) {
       ctx.scale(v.scale / 100, v.scale / 100);
       ctx.globalAlpha = Math.max(0, Math.min(1, v.opacity / 100));
       ctx.scale(0.5, 0.5);
-      ctx.drawImage(card, -22, -22);
+      const src = masked(card, reveals(l, t));
+      if (src) ctx.drawImage(src, -22, -22);
       for (const sw of sweeps(l, t)) glint(ctx, card, { ...sw, strength: Math.min(1, sw.strength * 1.2) });
       raf = requestAnimationFrame(draw);
     };

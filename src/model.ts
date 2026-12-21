@@ -32,9 +32,9 @@ export function resolution(ratio: Aspect, long: number): [number, number] {
   return [even(w), even(h)];
 }
 export const choices = {
-  In: ["None", "Fade", "Slide", "Pop", "Zoom", "Turn", "Rush", "Pull", "Rise"],
-  Loop: ["None", "Float", "Pulse", "Spin", "Swing", "Shake", "Hover", "Light Sweep"],
-  Out: ["None", "Fade", "Slide", "Pop", "Zoom", "Turn"],
+  In: ["None", "Fade", "Slide", "Pop", "Zoom", "Turn", "Rush", "Pull", "Rise", "Wipe", "Iris"],
+  Loop: ["None", "Float", "Pulse", "Spin", "Swing", "Shake", "Hover", "Light Sweep", "Beat Hit"],
+  Out: ["None", "Fade", "Slide", "Pop", "Zoom", "Turn", "Wipe", "Iris"],
 } as const;
 export type Phase = keyof typeof choices;
 export type PresetKind = (typeof choices)[Phase][number];
@@ -68,6 +68,8 @@ export type Clip = {
   angle?: number;
   /** Repeat length for looping moves; omitted = one pass over the clip. */
   period?: number;
+  /** Beat Hit: beat times in seconds from the layer start (music onsets). */
+  hits?: number[];
 };
 export type Transform = {
   x: number;
@@ -102,6 +104,13 @@ export type Layer = Transform & {
   origin?: { text: string; font: string; size: number; color: string; align: "left" | "center" | "right" };
   /** Brand-protected piece (AI Layer Review): directors leave its motion alone. */
   locked?: boolean;
+  /** Shear in degrees (transform box side handles); AE: Transform effect skew. */
+  skewX?: number;
+  skewY?: number;
+  /** Pivot in image pixels from the image centre; (x, y) is where it sits. */
+  anchor?: { x: number; y: number };
+  /** Camera depth: 0 = far (moves least), 1 = screen plane; auto by stacking when unset. */
+  depth?: number;
   /** Seconds into a video source where this layer starts playing. */
   offset?: number;
 };
@@ -136,6 +145,10 @@ export type Project = {
   duration: number;
   fps: number;
   layers: Layer[];
+  /** Scene camera clips (kinds from cameraMoves); start/duration in scene time. */
+  camera?: Clip[];
+  /** Motion blur on fast moves; on unless set to false. */
+  motionBlur?: boolean;
 };
 export const clamp = (v: number, min: number, max: number) =>
   Math.max(min, Math.min(max, v));
@@ -160,6 +173,20 @@ export const amounts: Record<PresetKind, [string, string, number, number, number
   Zoom: ["Scale", "%", 0, 300, 30],
   Turn: ["Angle", "°", -360, 360, 90],
   "Light Sweep": ["Brightness", "%", 10, 200, 85],
+  Wipe: ["Softness", "%", 0, 50, 10],
+  Iris: ["Softness", "%", 0, 50, 10],
+  "Beat Hit": ["Punch", "%", 1, 60, 14],
+};
+/** Scene camera moves (clips on the Camera lane), name → designed pose at the end. */
+export const cameraMoves = ["Cam Push In", "Cam Pull Out", "Cam Pan Left", "Cam Pan Right", "Cam Drift", "Cam Rise", "Cam Shake"] as const;
+export const cameraNotes: Record<string, string> = {
+  "Cam Push In": "กล้องดันเข้า ชั้นหน้าขยายมากกว่าชั้นหลัง",
+  "Cam Pull Out": "กล้องถอยออกเผยภาพทั้งหมด",
+  "Cam Pan Left": "กล้องแพนไปซ้าย ชั้นหน้าเลื่อนเร็วกว่าชั้นหลัง",
+  "Cam Pan Right": "กล้องแพนไปขวา เกิด Parallax",
+  "Cam Drift": "ลอยเฉียงช้า ๆ ให้ความลึกแบบ 2.5D",
+  "Cam Rise": "กล้องเงยขึ้นช้า ๆ",
+  "Cam Shake": "กล้องสั่นแรงแบบแรงกระแทก",
 };
 export function preset(phase: Phase, kind: Kind): Motion {
   const move = byName(kind);
@@ -188,7 +215,7 @@ export function preset(phase: Phase, kind: Kind): Motion {
           : phase === "Out"
             ? "Ease In"
             : "Ease In Out",
-    angle: kind === "Light Sweep" ? 20 : phase === "Out" ? 0 : 90,
+    angle: kind === "Light Sweep" ? 20 : kind === "Wipe" ? 0 : phase === "Out" ? 0 : 90,
   };
 }
 export const empty = (ratio: Aspect = "16:9"): Project => ({
@@ -381,7 +408,7 @@ export function makeClip(phase: Phase, kind: Kind, start: number, duration?: num
     duration: round(duration ?? (phase === "Loop" ? Math.max(p.duration, 1.2) : p.duration)),
     strength: 100,
     ...(lib ? {} : { amount: p.amount, ease: p.ease, angle: p.angle }),
-    ...(phase === "Loop" && !lib && kind !== "Light Sweep" ? { period: p.duration } : {}),
+    ...(phase === "Loop" && !lib && kind !== "Light Sweep" && kind !== "Beat Hit" && !kind.startsWith("Cam ") ? { period: p.duration } : {}),
   };
 }
 function motionOf(c: Clip): Motion {
@@ -409,6 +436,24 @@ export function clipDelta(c: Clip, t: number) {
   }
   const m = motionOf(c),
     v = neutral();
+  if (c.kind === "Beat Hit") {
+    // A punch on every beat: quick swell, fast decay, a tiny kick of rotation.
+    const hits = c.hits ?? Array.from({ length: Math.ceil(d / 0.5) }, (_, i) => c.start + i * 0.5);
+    let pulse = 0,
+      sign = 1;
+    for (const h of hits) {
+      const dt = t - h;
+      if (h < c.start - 1e-6 || h > c.start + d + 1e-6 || dt < -0.03 || dt > 0.45) continue;
+      const k = dt < 0 ? (dt + 0.03) / 0.03 : Math.exp(-dt / 0.09);
+      if (k > pulse) {
+        pulse = k;
+        sign = hits.indexOf(h) % 2 ? -1 : 1;
+      }
+    }
+    v.scale *= 1 + (m.amount / 100) * pulse;
+    v.rotation += sign * pulse * m.amount * 0.12;
+    return v;
+  }
   if (c.phase === "In") envelope(v, m, ease(clamp(local / d, 0, 1), m.ease));
   else if (c.phase === "Out") envelope(v, m, 1 - ease(clamp(local / d, 0, 1), m.ease));
   else loopShape(v, m, local);
@@ -431,6 +476,110 @@ export function sweeps(l: Layer, time: number) {
     });
   }
   return out;
+}
+/** Wipe / Iris reveals at `time`: shown fraction 0..1 (1 = fully visible). */
+export function reveals(l: Layer, time: number) {
+  const t = time - l.start,
+    out: { kind: "Wipe" | "Iris"; shown: number; angle: number; soft: number }[] = [];
+  for (const c of clipsOf(l)) {
+    if (c.kind !== "Wipe" && c.kind !== "Iris") continue;
+    const p = ease(clamp((t - c.start) / Math.max(0.01, c.duration), 0, 1), c.ease ?? (c.phase === "In" ? "Ease Out" : "Ease In"));
+    out.push({
+      kind: c.kind as "Wipe" | "Iris",
+      shown: c.phase === "Out" ? 1 - p : p,
+      angle: c.angle ?? (c.phase === "Out" ? 0 : 0),
+      soft: ((c.amount ?? 10) / 100) * Math.min(2, c.strength / 100),
+    });
+  }
+  return out;
+}
+/** Camera pose at scene time `t`: offset in px, zoom factor and rotation. */
+export function cameraAt(p: Pick<Project, "camera" | "ratio">, t: number) {
+  const [w, h] = dimensions(p.ratio);
+  const cam = { x: 0, y: 0, zoom: 1, rotation: 0 };
+  for (const c of p.camera ?? []) {
+    const local = t - c.start,
+      d = Math.max(0.05, c.duration);
+    if (local < 0 && c.kind !== "Cam Pull Out") continue;
+    const s = c.strength / 100,
+      u = ease(clamp(local / d, 0, 1), c.ease ?? "Ease In Out");
+    switch (c.kind) {
+      case "Cam Push In":
+        cam.zoom *= 1 + 0.16 * s * u;
+        break;
+      case "Cam Pull Out":
+        cam.zoom *= 1 + 0.16 * s * (1 - u);
+        break;
+      case "Cam Pan Left":
+        cam.x -= w * 0.08 * s * (u - 0.5);
+        break;
+      case "Cam Pan Right":
+        cam.x += w * 0.08 * s * (u - 0.5);
+        break;
+      case "Cam Drift":
+        cam.x += w * 0.05 * s * (u - 0.5);
+        cam.y -= h * 0.03 * s * (u - 0.5);
+        cam.zoom *= 1 + 0.05 * s * u;
+        break;
+      case "Cam Rise":
+        cam.y -= h * 0.07 * s * (u - 0.5);
+        break;
+      case "Cam Shake":
+        if (local <= d) {
+          const fall = Math.exp(-local / (d * 0.45));
+          cam.x += Math.sin(local * 63) * w * 0.012 * s * fall;
+          cam.y += Math.cos(local * 51) * h * 0.012 * s * fall;
+          cam.rotation += Math.sin(local * 37) * 0.8 * s * fall;
+        }
+        break;
+    }
+  }
+  return cam;
+}
+export function cameraClip(kind: string, start: number, duration: number): Clip {
+  return { id: crypto.randomUUID(), phase: "Loop", kind, start: round(Math.max(0, start)), duration: round(duration), strength: 100, ease: kind === "Cam Shake" ? "Linear" : "Ease In Out" };
+}
+/** How strongly the camera moves a layer: front layers more, background less. */
+export function depthOf(p: Project, index: number) {
+  const l = p.layers[index];
+  if (l?.depth !== undefined) return l.depth;
+  const n = p.layers.length;
+  return n < 2 ? 1 : 1.25 - (0.9 * index) / (n - 1);
+}
+/** A layer's pose with the scene camera applied (what the screen shows). */
+export function posed(p: Project, index: number, t: number): Transform {
+  const l = p.layers[index],
+    v = sample(l, t);
+  if (!p.camera?.length) return v;
+  const cam = cameraAt(p, t),
+    d = depthOf(p, index),
+    [w, h] = dimensions(p.ratio);
+  const z = 1 + (cam.zoom - 1) * d;
+  v.x = w / 2 + (v.x - w / 2) * z + cam.x * d;
+  v.y = h / 2 + (v.y - h / 2) * z + cam.y * d;
+  v.scale *= z;
+  v.rotation += cam.rotation * d;
+  return v;
+}
+/**
+ * Image-to-project matrix [a, b, c, d, e, f] for a pose: translate to (x, y),
+ * rotate, shear, scale, then move the pivot (anchor) to the origin.
+ */
+export function matrixOf(v: Transform, l: Pick<Layer, "skewX" | "skewY" | "anchor">) {
+  const r = (v.rotation * Math.PI) / 180,
+    s = v.scale / 100,
+    cos = Math.cos(r),
+    sin = Math.sin(r),
+    kx = Math.tan(((l.skewX ?? 0) * Math.PI) / 180),
+    ky = Math.tan(((l.skewY ?? 0) * Math.PI) / 180);
+  // R · K · S where K = [[1, kx], [ky, 1]]
+  const a = (cos - sin * ky) * s,
+    b = (sin + cos * ky) * s,
+    c = (cos * kx - sin) * s,
+    d = (sin * kx + cos) * s;
+  const ax = l.anchor?.x ?? 0,
+    ay = l.anchor?.y ?? 0;
+  return [a, b, c, d, v.x - a * ax - c * ay, v.y - b * ax - d * ay] as [number, number, number, number, number, number];
 }
 function loopShape(v: Transform, m: Motion, t: number) {
   const cycles = Math.max(t, 0) / m.duration,
@@ -479,7 +628,7 @@ const tolerance: Record<keyof Transform, number> = {
  * Turn presets into plain keyframes that look the same (within a quarter
  * pixel), so the layer edits and exports like hand-made AE animation.
  */
-export function bake(l: Layer, fps = 30): Layer {
+export function bake(l: Layer, fps = 30, at: (t: number) => Transform = (t) => sample(l, t)): Layer {
   const n = Math.max(2, Math.round((l.end - l.start) * fps) + 1);
   const series: Record<keyof Transform, number[]> = {
     x: [],
@@ -489,7 +638,7 @@ export function bake(l: Layer, fps = 30): Layer {
     opacity: [],
   };
   for (let f = 0; f < n; f++) {
-    const v = sample(l, Math.min(l.end, l.start + f / fps));
+    const v = at(Math.min(l.end, l.start + f / fps));
     for (const p of props) series[p].push(v[p]);
   }
   const keys: Keys = {},
@@ -503,8 +652,8 @@ export function bake(l: Layer, fps = 30): Layer {
     ...l,
     ...statics,
     keys,
-    // Light Sweep is an effect, not a transform: it stays a clip.
-    clips: clipsOf(l).filter((c) => c.kind === "Light Sweep"),
+    // Light Sweep, Wipe and Iris are effects, not transforms: they stay clips.
+    clips: clipsOf(l).filter((c) => !moves(c)),
     motion: {
       In: preset("In", "None"),
       Loop: preset("Loop", "None"),
@@ -512,5 +661,5 @@ export function bake(l: Layer, fps = 30): Layer {
     },
   };
 }
-export const animated = (l: Layer) =>
-  clipsOf(l).some((c) => c.kind !== "Light Sweep");
+const moves = (c: Clip) => c.kind !== "Light Sweep" && c.kind !== "Wipe" && c.kind !== "Iris";
+export const animated = (l: Layer) => clipsOf(l).some(moves);

@@ -4,7 +4,7 @@
 // running elsewhere can replace `localDirector` later through the same
 // contract without the artwork leaving the machine.
 import { byName, chooser, roleOf, type MoveLook, type MoveRole } from "./library.ts";
-import { choices, fromMotion, makeClip, preset, round, type Layer, type Phase, type Project } from "./model.ts";
+import { cameraClip, cameraMoves, choices, fromMotion, makeClip, preset, round, type Layer, type Phase, type Project } from "./model.ts";
 import { schedule, type Film } from "./story.ts";
 
 export type Cast = {
@@ -39,9 +39,10 @@ export type Brief = {
 };
 export type Step = { kind: string; duration: number; amount?: number };
 /** Extra clips (effects) on a layer; start is seconds from the layer start. */
-export type Fx = { kind: string; start: number; duration: number; strength?: number };
+export type Fx = { kind: string; start: number; duration: number; strength?: number; hits?: number[] };
 export type Cue = { id: string; start: number; In: Step; Loop: Step; Out: Step; fx?: Fx[] };
-export type Plan = { by: string; shots: Cue[][]; notes: string[] };
+/** `camera`: scene camera moves per shot (Cam Push In, Cam Drift …), scene time. */
+export type Plan = { by: string; shots: Cue[][]; notes: string[]; camera?: Fx[][] };
 export type Director = {
   name: string;
   plan: (brief: Brief, signal?: AbortSignal) => Promise<Plan>;
@@ -70,7 +71,8 @@ export function planLocal(brief: Brief): Plan {
   const pick = chooser(brief.look, brief.seed, want);
   const notes: string[] = [];
   let snapped = 0,
-    short = 0;
+    short = 0,
+    beatHits = 0;
   const slow = brief.look === "Silk" ? 1.2 : 1;
   const shots = brief.shots.map((shot) => {
     const step = Math.min(0.4, Math.max(0.12, shot.duration * 0.07));
@@ -118,9 +120,11 @@ export function planLocal(brief: Brief): Plan {
               : none,
           Out: none,
         };
-      const move = pick("Entrance", c.role, used);
+      // Silk reveals headlines with a soft wipe instead of moving them.
+      const wipe = brief.look === "Silk" && c.role === "Headline";
+      const move = wipe ? undefined : pick("Entrance", c.role, used);
       if (move) used.push(move.name);
-      let inDur = move ? Math.min(move.duration * slow, hold * 0.4) : 0.7;
+      let inDur = move ? Math.min(move.duration * slow, hold * 0.4) : wipe ? Math.min(0.9, hold * 0.4) : 0.7;
       // Text must stay still long enough to read after it lands.
       if (textual(c.role)) {
         const need = readTime(c.chars);
@@ -157,10 +161,31 @@ export function planLocal(brief: Brief): Plan {
           strength: brief.look === "Silk" ? 75 : brief.look === "Neon" ? 110 : 100,
         });
       }
+      // On music, the CTA and logo kick on every beat once they have landed.
+      if ((c.role === "CTA" || c.role === "Logo") && brief.look !== "Silk" && brief.beats.length && rest > 1.5) {
+        const from = inDur + 0.25,
+          hits = brief.beats
+            .map((b) => round(b - shot.start - start))
+            .filter((b) => b >= from && b <= c.end - start);
+        if (hits.length >= 2) {
+          fx.push({
+            kind: "Beat Hit",
+            start: round(from),
+            duration: round(c.end - start - from),
+            strength: brief.look === "Neon" ? 120 : 100,
+            hits,
+          });
+          beatHits++;
+        }
+      }
       return {
         id: c.id,
         start,
-        In: move ? { kind: move.name, duration: round(inDur), amount: punch } : none,
+        In: move
+          ? { kind: move.name, duration: round(inDur), amount: punch }
+          : wipe
+            ? { kind: "Wipe", duration: round(inDur) }
+            : none,
         Loop: loop,
         Out: out,
         ...(fx.length ? { fx } : {}),
@@ -176,13 +201,26 @@ export function planLocal(brief: Brief): Plan {
     }
     return cues;
   });
+  // A slow scene camera gives depth: front layers travel further (parallax).
+  const camera = brief.shots.map((shot): Fx[] => {
+    const d = shot.duration;
+    if (d < 1.5) return [];
+    if (brief.look === "Silk") return [{ kind: "Cam Drift", start: 0, duration: round(d), strength: 90 }];
+    const list: Fx[] = [{ kind: "Cam Push In", start: 0, duration: round(d), strength: brief.look === "Impact" ? 110 : 90 }];
+    const hit = brief.beats.find((b) => b - shot.start > 0.4 && b - shot.start < d - 0.6);
+    if (brief.look === "Neon" && hit !== undefined)
+      list.push({ kind: "Cam Shake", start: round(hit - shot.start), duration: 0.5, strength: 80 });
+    return list;
+  });
   if (snapped) notes.push(`ตั้งจังหวะเข้าตรงกับเพลง ${snapped} จุด`);
+  if (beatHits) notes.push(`ใส่ Beat Hit ตามเพลง ${beatHits} ชิ้น`);
+  notes.push(brief.look === "Silk" ? "กล้องลอยช้า (Cam Drift) ทุกฉาก" : "กล้องดันเข้า (Cam Push In) ทุกฉาก ชั้นหน้าขยับมากกว่าชั้นหลัง");
   if (short)
     notes.push(`มีข้อความ ${short} ชิ้นที่อยู่บนจอสั้นกว่าเวลาอ่าน ลองยืดฉากหรือตัดคำให้สั้นลง`);
   notes.push(
     `แนว ${brief.look}: ${shots.reduce((n, s) => n + s.length, 0)} เลเยอร์ใน ${shots.length} ฉาก`,
   );
-  return { by: "Local director", shots, notes };
+  return { by: "Local director", shots, notes, camera };
 }
 
 export const localDirector: Director = {
@@ -270,8 +308,12 @@ export function applyPlan<T extends { scenes: Project[] }>(film: T, plan: Plan):
     ...film,
     scenes: film.scenes.map((scene, i) => {
       const cues = new Map((plan.shots[i] ?? []).map((c) => [c.id, c]));
+      const cam = plan.camera?.[i]
+        ?.filter((f) => (cameraMoves as readonly string[]).includes(f.kind) && f.duration > 0)
+        .map((f) => ({ ...cameraClip(f.kind, f.start, f.duration), strength: f.strength ?? 100 }));
       return {
         ...scene,
+        ...(cam ? { camera: cam } : {}),
         layers: scene.layers.map((l): Layer => {
           const c = cues.get(l.id);
           if (!c) return l;
@@ -286,7 +328,11 @@ export function applyPlan<T extends { scenes: Project[] }>(film: T, plan: Plan):
           };
           const fx = (c.fx ?? [])
             .filter((f) => valid("Loop", f.kind) && f.duration > 0)
-            .map((f) => ({ ...makeClip("Loop", f.kind, f.start, f.duration), strength: f.strength ?? 100 }));
+            .map((f) => ({
+              ...makeClip("Loop", f.kind, f.start, f.duration),
+              strength: f.strength ?? 100,
+              ...(f.hits ? { hits: f.hits } : {}),
+            }));
           return { ...next, clips: [...fromMotion(next), ...fx] };
         }),
       };

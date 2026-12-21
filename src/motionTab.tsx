@@ -123,11 +123,11 @@ export function MotionTab({
                 value={selected.amount ?? amountOf(selected.kind)[4]}
                 change={(amount) => change({ amount })}
               />
-              {["Slide", "Rise", "Light Sweep"].includes(selected.kind) && (
+              {["Slide", "Rise", "Light Sweep", "Wipe"].includes(selected.kind) && (
                 <Field
                   name="Angle"
                   unit="°"
-                  value={selected.angle ?? (selected.kind === "Light Sweep" ? 20 : 90)}
+                  value={selected.angle ?? (selected.kind === "Light Sweep" ? 20 : selected.kind === "Wipe" ? 0 : 90)}
                   min={0}
                   max={360}
                   change={(angle) => change({ angle })}

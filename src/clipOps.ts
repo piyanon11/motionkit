@@ -27,6 +27,16 @@ function lengthOf(phase: Phase, kind: Kind, length: number) {
  * the entrance/exit already there; otherwise adds a clip at `at` (Loop) or at
  * the layer's start (In) / end (Out). "None" removes those clips instead.
  */
+/**
+ * Music onsets in a layer's own time, supplied by the editor (main.tsx) for
+ * the scene on screen; Beat Hit clips copy them when placed.
+ */
+export const beatGrid: { of: (l: Layer) => number[] | undefined } = { of: () => undefined };
+const withHits = (l: Layer, c: Clip): Clip => {
+  if (c.kind !== "Beat Hit") return c;
+  const hits = beatGrid.of(l);
+  return hits?.length ? { ...c, hits } : c;
+};
 export function place(
   l: Layer,
   phase: Phase,
@@ -46,12 +56,12 @@ export function place(
   const d = Math.min(length, lengthOf(phase, kind, length));
   if (target) {
     const fresh = makeClip(phase, kind, target.start, target.duration);
-    const next = fitClip({ ...fresh, id: target.id, strength: target.strength }, length);
+    const next = withHits(l, fitClip({ ...fresh, id: target.id, strength: target.strength }, length));
     return { clips: clips.map((c) => (c === target ? next : c)), id: next.id };
   }
   const start =
     at !== undefined ? at : phase === "In" ? 0 : phase === "Out" ? length - d : 0;
-  const next = fitClip(makeClip(phase, kind, start, d), length);
+  const next = withHits(l, fitClip(makeClip(phase, kind, start, d), length));
   return { clips: [...clips, next], id: next.id };
 }
 export function edit(l: Layer, id: string, patch: Partial<Clip>): Clip[] {
