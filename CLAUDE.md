@@ -31,7 +31,7 @@ npm run build
 npm run preview -- --host 127.0.0.1
 ```
 
-- ตรวจล่าสุดด้วย Node 24 ผ่าน 89/89 tests (21 ธ.ค. 2026) และ production build ผ่าน ยังมีคำเตือนเรื่องขนาด bundle และ directive ของ dependency
+- ตรวจล่าสุดด้วย Node 24 ผ่าน 98/98 tests (21 ธ.ค. 2026) และ production build ผ่าน ยังมีคำเตือนเรื่องขนาด bundle และ directive ของ dependency
 - [README.md](README.md) อธิบายการใช้งาน ส่วน [tests/](tests/) ใช้ Node test runner ทดสอบการคำนวณ ยังไม่มีชุดทดสอบเบราว์เซอร์ใน repository
 - [vite.config.ts](vite.config.ts) ใช้ relative base สำหรับ static hosting และ [.github/workflows/pages.yml](.github/workflows/pages.yml) มี workflow แบบสั่งรันเองสำหรับ GitHub Pages ยังไม่ยืนยันว่ามีเว็บออนไลน์ที่เผยแพร่แล้ว โฟลเดอร์ที่ตรวจไม่มี `.git` ห้ามสมมติว่ามี remote หรือประวัติสำหรับย้อนคืน
 - แอปเก็บงานล่าสุดเพียงหนึ่งโปรเจกต์ต่อ origin ใน IndexedDB ใช้โปรไฟล์เบราว์เซอร์แยกสำหรับ QA เพราะการสร้างงานใหม่และ Open sample จะแทนงานที่บันทึกไว้ Undo ใช้ได้เฉพาะเซสชันนั้น
@@ -80,6 +80,7 @@ AE kit ส่งวิดีโอ เพลง Keyframe/Easing, Mask, Blend แ
 | [src/psd.ts](src/psd.ts), [src/shots.ts](src/shots.ts) | นำเข้า PSD (mask, clipping, blend, style, origin ของข้อความ) และหาจุดตัดช็อตวิดีโอ (detectShots อยู่ใน media.ts) |
 | [src/library.ts](src/library.ts), [src/motionPicker.tsx](src/motionPicker.tsx) | Motion Library 36 ท่า เป็นค่า Motion.kind ได้โดยตรง (sample ใน model.ts เรียก moveAt/shift), applyMove สำหรับเขียนเป็นคีย์, chooser และ direct ที่ compose เรียกหลังสร้างฉาก; MotionPicker คือกริด In/Loop/Out พร้อมพรีวิวเล่นวน |
 | [src/director.ts](src/director.ts) | Motion Director (ข้อ 4 แบบในเครื่อง): Brief (บทบาท ขนาด เวลา จำนวนตัวอักษร จังหวะเพลง ไม่มีพิกเซล) → Plan (Cue In/Loop/Out ต่อเลเยอร์) ผ่านสัญญา Director, planLocal ใช้กฎ ลำดับเข้า เวลาอ่าน snap จังหวะ กลุ่มขยับด้วยกัน, guessRole เดาบทบาทจากชื่อ/ข้อความ/ขนาด, applyPlan ยอมรับเฉพาะชื่อท่าที่มีจริง ใช้ทั้งใน compose (staged) และปุ่ม AI Director ใน Editor |
+| [src/clipOps.ts](src/clipOps.ts), [src/clipLane.tsx](src/clipLane.tsx), [src/motionTab.tsx](src/motionTab.tsx) | ก้อน Motion: place/edit/nudge/copy/rows (pure), ก้อนบนแถบเลเยอร์ใน Scene Timeline (ลากย้าย ยืด ปุ่มความแรง Alt-ลากทำซ้ำ รับการ์ดที่ลากมาวาง), แท็บ Motion ใน Inspector |
 | [src/choreo.ts](src/choreo.ts) | Motion แบบคง Layout: reveal → detail → lockup, plan ตัดตามจังหวะเพลง, กติกาชิ้นที่ล็อก |
 
 ### ข้อตกลงข้อมูลที่ต้องรักษา
@@ -90,6 +91,7 @@ AE kit ส่งวิดีโอ เพลง Keyframe/Easing, Mask, Blend แ
 - Transition อยู่กับฉากที่เข้ามา ช่วงเวลาซ้อนทำให้เวลารวมสั้นลง ใช้ schedule และ total ใน story.ts เป็นหลัก อย่าบวก duration ตรง ๆ
 - รูปภาพเก็บเป็น Canvas ตอนใช้งานและ Blob ตอนบันทึก ฟังก์ชัน save เก็บเฉพาะ asset ที่งานอ้างถึง main.tsx ยังล้าง asset ที่หลุดจากงานและประวัติ หากเพิ่มต้นฉบับหรือ Mask ที่ต้องเปิดแก้ใหม่ ให้แก้ทั้ง save, load และการเก็บกวาดข้อมูล
 - Layer มีฟิลด์เสริม keys, mask, blend, group, origin (ข้อความ PSD) และ offset (วินาทีในวิดีโอต้นทาง) sample() ใช้ keys ก่อน preset เมื่อ property มีคีย์ การแก้ค่าของ property ที่มีคีย์ใน main.tsx update() จะกลายเป็นคีย์ที่หัวอ่าน
+- Layer.clips (Clip: id, phase, kind, start/duration นับจากต้นเลเยอร์, strength %, amount/ease/angle/period ของ preset) เป็นแหล่งจริงของ Motion เมื่อมีค่า sample() ใช้ clipsOf(l) ซึ่งแปลงจาก motion In/Loop/Out (fromMotion) เมื่อยังไม่มี clips งานเก่าจึงเล่นเหมือนเดิม ก้อนเป็น offset บวกกัน (shift) ท่าเข้าค้างท่าแรกก่อนเริ่ม ท่าออกค้างท่าสุดท้ายหลังจบ Light Sweep เป็นก้อน Loop ที่ไม่ขยับ transform วาดด้วย glint() ใน assets.ts และส่งออกด้วย aeSweeps ใน aescript.ts ตัวสร้างงาน (auto/choreo/direction) ยังเขียน motion แล้ว applyPlan ของ Director แปลงเป็น clips ถ้าแก้ motion ของเลเยอร์ที่มี clips แล้วจะไม่มีผล
 - Motion.kind เป็นชื่อ preset หรือชื่อท่าใน library.ts ("Pop Overshoot" ฯลฯ ห้ามตั้งชื่อซ้ำ preset) ท่า Library คำนวณเป็น offset บนกรอบอ้างอิง 1920×1080 ใช้ amount เป็น Strength %
 - Multi-select อยู่ใน main.tsx (picked/ids, Studio.ids/pick) update() ใช้ motion/blend/hidden กับทุกเลเยอร์ที่เลือก
 - Layer.locked มาจากชิ้นที่ล็อกใน AI Layer Review; Director ไม่แตะเลเยอร์ที่ locked, มีคีย์ หรือซ่อน
