@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyMove, chooser, direct, library, span } from "../src/library.ts";
+import { applyMove, byName, chooser, direct, library, span } from "../src/library.ts";
+import { preset, sample } from "../src/model.ts";
 import { valueAt } from "../src/keys.ts";
 
 const rest = { x: 960, y: 540, scale: 100, rotation: 0, opacity: 100 };
@@ -28,7 +29,7 @@ test("every entrance and emphasis lands on the rest pose, exits leave from it", 
   }
 });
 test("applying merges with keys outside the move", () => {
-  const pop = library.find((m) => m.name === "Pop")!,
+  const pop = library.find((m) => m.name === "Pop Overshoot")!,
     beat = library.find((m) => m.name === "Heartbeat")!;
   const a = applyMove(pop, rest, 4, size);
   const b = applyMove(beat, rest, 4, size, a, { at: 2 });
@@ -59,9 +60,29 @@ test("direct replaces lively entrances, keeps fades and background", () => {
     layers: [layer("CTA · buy", "Pop"), layer("Headline · h", "Fade"), layer("Background · bg", "Zoom"), layer("Product · p", "Slide")],
   } as never;
   const [out] = direct([scene], "Neon", size);
-  const [cta, h, bg, product] = (out as { layers: { keys?: object; motion: { In: { kind: string } } }[] }).layers;
-  assert.ok(cta.keys && cta.motion.In.kind === "None");
-  assert.ok(product.keys);
-  assert.equal(h.keys, undefined);
-  assert.equal(bg.keys, undefined);
+  const [cta, h, bg, product] = (out as { layers: { motion: { In: { kind: string } } }[] }).layers;
+  assert.ok(byName(cta.motion.In.kind), "CTA gets a library entrance");
+  assert.ok(byName(product.motion.In.kind));
+  assert.equal(h.motion.In.kind, "Fade");
+  assert.equal(bg.motion.In.kind, "Zoom");
+});
+
+test("library moves play as In / Loop / Out and land at rest", () => {
+  const motion = { In: preset("In", "None"), Loop: preset("Loop", "None"), Out: preset("Out", "None") };
+  const l = { ...rest, id: "a", name: "a", asset: "a", start: 1, end: 5, hidden: false, color: 0, motion } as never as Parameters<typeof sample>[0];
+  for (const m of library) {
+    const phase = m.category === "Entrance" ? "In" : m.category === "Exit" ? "Out" : "Loop";
+    const layer = { ...l, motion: { ...motion, [phase]: preset(phase, m.name) } };
+    const d = layer.motion[phase].duration;
+    if (phase === "In") {
+      const v = sample(layer, 1 + d + 0.01);
+      assert.ok(Math.abs(v.x - rest.x) < 1e-6 && Math.abs(v.scale - 100) < 1e-6 && Math.abs(v.opacity - 100) < 1e-6, m.name);
+    }
+    if (phase === "Out") {
+      const v = sample(layer, 5 - d - 0.01);
+      assert.ok(Math.abs(v.y - rest.y) < 1e-6 && Math.abs(v.opacity - 100) < 1e-6, m.name);
+    }
+  }
+  const slam = sample({ ...l, motion: { ...motion, In: preset("In", "Slam") } }, 1);
+  assert.ok(Math.abs(slam.scale - 160) < 1e-6);
 });
