@@ -8,7 +8,7 @@
 
 **AI Artwork Decomposition รอบแรกสร้างแล้ว (18 ธ.ค. 2026)** รับ Key Visual ภาพเดียว แยกสินค้า โลโก้ ข้อความ CTA และ Clean Plate ด้วยตัววิเคราะห์ในเครื่อง (Computer Vision แบบกฎ ไม่ใช่โมเดล AI ที่ฝึกมา) มีหน้า AI Layer Review และ Motion แบบคง Layout เดิม ดูรายละเอียดในหัวข้อ "งานถัดไป" ยังไม่ได้เลือกผู้ให้บริการ AI อนุมัติงบ หรืออนุญาตให้อัปโหลดไฟล์ลูกค้าไปภายนอก เจ้าของงานต้องการเผยแพร่เป็น Web App บน GitHub (ยังไม่มี .git/remote ต้องถามชื่อ repository ก่อน push)
 
-**รอบ 21 ธ.ค. 2026 (ตามแผน "After Effects ที่ใช้ง่ายที่สุด" ข้อ 1–3)** เพิ่ม Keyframe/Easing/Mask/Blend แบบ AE, AE kit ที่สร้างคีย์จริงและบันทึก .aep ผ่าน ExtendScript + ปลั๊กอิน CEP ใน ae-extension/ (ยังไม่ได้ทดสอบใน After Effects จริง), Import ลึกขึ้น (PSD mask/clipping/blend/style/ข้อความ, AI แยกเลเยอร์จาก Acrobat Layers, แยกช็อตวิดีโอ) และ Motion Library 36 ท่าที่ Smart Auto Motion ใช้เลือกท่าเข้า ข้อ 4 (backend + AI director) ยังรอการตัดสินใจเรื่องงบและการส่งไฟล์ลูกค้าออกนอกเครื่อง
+**รอบ 21 ธ.ค. 2026 (ตามแผน "After Effects ที่ใช้ง่ายที่สุด" ข้อ 1–3)** เพิ่ม Keyframe/Easing/Mask/Blend แบบ AE, AE kit ที่สร้างคีย์จริงและบันทึก .aep ผ่าน ExtendScript + ปลั๊กอิน CEP ใน ae-extension/ (ยังไม่ได้ทดสอบใน After Effects จริง), Import ลึกขึ้น (PSD mask/clipping/blend/style/ข้อความ, AI แยกเลเยอร์จาก Acrobat Layers, แยกช็อตวิดีโอ) และ Motion Library 36 ท่าที่ Smart Auto Motion ใช้เลือกท่าเข้า ข้อ 4 เจ้าของงานเลือกให้ "ทำในเครื่องไปก่อน" (21 ธ.ค. 2026): สร้าง Motion Director แบบกฎใน src/director.ts พร้อมปุ่ม AI Director ใน Editor ยังไม่มี backend หรือโมเดลภายนอก ถ้าจะเสียบโมเดลภายหลังให้ implement type Director (รับ Brief ซึ่งไม่มีพิกเซลหรือชื่อไฟล์ คืน Plan) แล้วยังต้องขออนุมัติก่อนส่งข้อมูลออก
 
 **Repository** https://github.com/piyanon11/motionkit (Public) และ GitHub Pages https://piyanon11.github.io/motionkit/ deploy อัตโนมัติเมื่อ push main เครื่องนี้ push ไม่ได้ (ไม่มี credential และ git shim ติด Xcode license ใช้ /Library/Developer/CommandLineTools/usr/bin/git แทน) ที่ผ่านมาอัปโหลดผ่านหน้าเว็บ GitHub ใน Chrome ของผู้ใช้ ห้ามกรอก token/รหัสผ่านแทนผู้ใช้
 
@@ -31,7 +31,7 @@ npm run build
 npm run preview -- --host 127.0.0.1
 ```
 
-- ตรวจล่าสุดด้วย Node 24 ผ่าน 81/81 tests (21 ธ.ค. 2026) และ production build ผ่าน ยังมีคำเตือนเรื่องขนาด bundle และ directive ของ dependency
+- ตรวจล่าสุดด้วย Node 24 ผ่าน 89/89 tests (21 ธ.ค. 2026) และ production build ผ่าน ยังมีคำเตือนเรื่องขนาด bundle และ directive ของ dependency
 - [README.md](README.md) อธิบายการใช้งาน ส่วน [tests/](tests/) ใช้ Node test runner ทดสอบการคำนวณ ยังไม่มีชุดทดสอบเบราว์เซอร์ใน repository
 - [vite.config.ts](vite.config.ts) ใช้ relative base สำหรับ static hosting และ [.github/workflows/pages.yml](.github/workflows/pages.yml) มี workflow แบบสั่งรันเองสำหรับ GitHub Pages ยังไม่ยืนยันว่ามีเว็บออนไลน์ที่เผยแพร่แล้ว โฟลเดอร์ที่ตรวจไม่มี `.git` ห้ามสมมติว่ามี remote หรือประวัติสำหรับย้อนคืน
 - แอปเก็บงานล่าสุดเพียงหนึ่งโปรเจกต์ต่อ origin ใน IndexedDB ใช้โปรไฟล์เบราว์เซอร์แยกสำหรับ QA เพราะการสร้างงานใหม่และ Open sample จะแทนงานที่บันทึกไว้ Undo ใช้ได้เฉพาะเซสชันนั้น
@@ -78,7 +78,8 @@ AE kit ส่งวิดีโอ เพลง Keyframe/Easing, Mask, Blend แ
 | [src/keys.ts](src/keys.ts), [src/keyTools.tsx](src/keyTools.tsx) | Keyframe ต่อ property (t นับจากต้นเลเยอร์, ease = cubic-bezier ขาออกหรือ hold), fit ใช้แปลง preset เป็นคีย์ (bake ใน model.ts), aeEase แปลงเป็น speed/influence ของ AE; UI คีย์ กราฟ Easing, Mask, Blend, ปุ่มแก้ข้อความ PSD |
 | [src/aescript.ts](src/aescript.ts), [src/aekit.ts](src/aekit.ts), [ae-extension/](ae-extension/) | ตัวสร้าง ExtendScript (pure, ทดสอบใน Node ได้), ตัวรวม ZIP ของ AE kit, ปลั๊กอิน CEP MotionKit |
 | [src/psd.ts](src/psd.ts), [src/shots.ts](src/shots.ts) | นำเข้า PSD (mask, clipping, blend, style, origin ของข้อความ) และหาจุดตัดช็อตวิดีโอ (detectShots อยู่ใน media.ts) |
-| [src/library.ts](src/library.ts), [src/libraryPanel.tsx](src/libraryPanel.tsx) | Motion Library 36 ท่า, applyMove, chooser และ direct ที่ compose เรียกหลังสร้างฉาก (ทั้ง choreograph และจัดใหม่) |
+| [src/library.ts](src/library.ts), [src/motionPicker.tsx](src/motionPicker.tsx) | Motion Library 36 ท่า เป็นค่า Motion.kind ได้โดยตรง (sample ใน model.ts เรียก moveAt/shift), applyMove สำหรับเขียนเป็นคีย์, chooser และ direct ที่ compose เรียกหลังสร้างฉาก; MotionPicker คือกริด In/Loop/Out พร้อมพรีวิวเล่นวน |
+| [src/director.ts](src/director.ts) | Motion Director (ข้อ 4 แบบในเครื่อง): Brief (บทบาท ขนาด เวลา จำนวนตัวอักษร จังหวะเพลง ไม่มีพิกเซล) → Plan (Cue In/Loop/Out ต่อเลเยอร์) ผ่านสัญญา Director, planLocal ใช้กฎ ลำดับเข้า เวลาอ่าน snap จังหวะ กลุ่มขยับด้วยกัน, guessRole เดาบทบาทจากชื่อ/ข้อความ/ขนาด, applyPlan ยอมรับเฉพาะชื่อท่าที่มีจริง ใช้ทั้งใน compose (staged) และปุ่ม AI Director ใน Editor |
 | [src/choreo.ts](src/choreo.ts) | Motion แบบคง Layout: reveal → detail → lockup, plan ตัดตามจังหวะเพลง, กติกาชิ้นที่ล็อก |
 
 ### ข้อตกลงข้อมูลที่ต้องรักษา
@@ -89,7 +90,10 @@ AE kit ส่งวิดีโอ เพลง Keyframe/Easing, Mask, Blend แ
 - Transition อยู่กับฉากที่เข้ามา ช่วงเวลาซ้อนทำให้เวลารวมสั้นลง ใช้ schedule และ total ใน story.ts เป็นหลัก อย่าบวก duration ตรง ๆ
 - รูปภาพเก็บเป็น Canvas ตอนใช้งานและ Blob ตอนบันทึก ฟังก์ชัน save เก็บเฉพาะ asset ที่งานอ้างถึง main.tsx ยังล้าง asset ที่หลุดจากงานและประวัติ หากเพิ่มต้นฉบับหรือ Mask ที่ต้องเปิดแก้ใหม่ ให้แก้ทั้ง save, load และการเก็บกวาดข้อมูล
 - Layer มีฟิลด์เสริม keys, mask, blend, group, origin (ข้อความ PSD) และ offset (วินาทีในวิดีโอต้นทาง) sample() ใช้ keys ก่อน preset เมื่อ property มีคีย์ การแก้ค่าของ property ที่มีคีย์ใน main.tsx update() จะกลายเป็นคีย์ที่หัวอ่าน
-- direct() เปลี่ยนเฉพาะเลเยอร์ที่มีบทบาทในชื่อ ("Role · name") และ In เป็นท่าเคลื่อนที่ ไม่แตะ Fade (ชิ้นที่ล็อก), Background และเลเยอร์ที่มีคีย์แล้ว
+- Motion.kind เป็นชื่อ preset หรือชื่อท่าใน library.ts ("Pop Overshoot" ฯลฯ ห้ามตั้งชื่อซ้ำ preset) ท่า Library คำนวณเป็น offset บนกรอบอ้างอิง 1920×1080 ใช้ amount เป็น Strength %
+- Multi-select อยู่ใน main.tsx (picked/ids, Studio.ids/pick) update() ใช้ motion/blend/hidden กับทุกเลเยอร์ที่เลือก
+- Layer.locked มาจากชิ้นที่ล็อกใน AI Layer Review; Director ไม่แตะเลเยอร์ที่ locked, มีคีย์ หรือซ่อน
+- direct() (library.ts, ไม่ได้ใช้ใน compose แล้ว) เปลี่ยนเฉพาะเลเยอร์ที่มีบทบาทในชื่อ ("Role · name") และ In เป็นท่าเคลื่อนที่ ไม่แตะ Fade (ชิ้นที่ล็อก), Background และเลเยอร์ที่มีคีย์แล้ว
 - Motion preset ใหม่ In → Rise (เลื่อน + จางเข้า) ใช้กับข้อความและโลโก้ AE kit ได้เพราะส่งออกจาก sample()
 - Smart มี split และ layout ถ้ามี split ฟังก์ชัน prepare จะข้ามไฟล์และใช้ prepareSplit, compose จะใช้ choreograph เมื่อ source.book มีค่า
 - งานสร้างอัตโนมัติมีสองทางเข้า ทั้งปุ่มสร้างทันทีใน bring และดูตัวอย่างแล้วเลือกใช้ใน Setup → usePreview การเปลี่ยนแปลงต้องรองรับทั้งสองเส้นทาง
