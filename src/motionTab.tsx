@@ -1,7 +1,8 @@
 // Inspector → Motion: the layer's motion clips, the selected clip's settings
 // and the picker that adds or swaps a move (click, or drag to the timeline).
-import { RotateCcw, Trash2 } from "lucide-react";
-import { amountOf, clamp, clipsOf, easing, round, type Clip, type Kind, type Layer, type Motion, type Phase } from "./model.ts";
+import { Plus, RotateCcw, Spline, Trash2, TrendingUp } from "lucide-react";
+import { amountOf, clamp, clipsOf, defaultPath, easing, round, type Clip, type Kind, type Layer, type Motion, type Phase } from "./model.ts";
+import { extend, smoothAll, straighten } from "./paths.ts";
 import { byName } from "./library.ts";
 import { drop, edit, place } from "./clipOps.ts";
 import { MotionPicker } from "./motionPicker.tsx";
@@ -99,7 +100,7 @@ export function MotionTab({
             <h3>{selected.kind}</h3>
             <Icon
               name="Reset clip"
-              onClick={() => change({ strength: 100, amount: undefined, ease: undefined, angle: undefined })}
+              onClick={() => change({ strength: 100, amount: undefined, ease: undefined, angle: undefined, ...(selected.kind === "Path" ? { path: defaultPath(), orient: false } : {}) })}
             >
               <RotateCcw />
             </Icon>
@@ -116,7 +117,44 @@ export function MotionTab({
           <Field name="Start" unit="s" value={selected.start} min={0} max={length} step={0.05} change={(start) => change({ start })} />
           <Field name="Duration" unit="s" value={selected.duration} min={0.1} max={length} step={0.05} change={(duration) => change({ duration })} />
           <Field name="Strength" unit="%" value={selected.strength} min={0} max={200} change={(strength) => change({ strength })} />
-          {!lib && selected.kind !== "None" && (
+          {selected.kind === "Path" && (() => {
+            const path = selected.path?.length ? selected.path : defaultPath();
+            return (
+              <>
+                <p className="note">
+                  ลากจุดสี่เหลี่ยมบนภาพเพื่อกำหนดเส้นทาง ลากจุดกลมเพื่อดัดโค้ง · ดับเบิลคลิกบนเส้น: เพิ่มจุด · ดับเบิลคลิกที่จุด: ตรง ↔ โค้ง · Alt+คลิกที่จุด: ลบ
+                </p>
+                <div className="pathTools">
+                  <button onClick={() => change({ path: straighten(path) })} title="ทำให้ทุกช่วงเป็นเส้นตรง">
+                    <TrendingUp />
+                    เส้นตรง
+                  </button>
+                  <button onClick={() => change({ path: smoothAll(path) })} title="ทำให้เส้นทางโค้งนุ่มผ่านทุกจุด">
+                    <Spline />
+                    เส้นโค้ง
+                  </button>
+                  <button onClick={() => change({ path: extend(path) })} title="เพิ่มจุดต่อท้ายเส้นทาง">
+                    <Plus />
+                    เพิ่มจุด ({path.length})
+                  </button>
+                  <label title="ให้เลเยอร์หมุนตามทิศที่กำลังเคลื่อนที่ เหมือน Auto-Orient ใน After Effects">
+                    <input type="checkbox" checked={!!selected.orient} onChange={(e) => change({ orient: e.target.checked })} />
+                    หันตามเส้นทาง
+                  </label>
+                </div>
+                <div className="field">
+                  <span>Easing</span>
+                  <Select
+                    name="Easing"
+                    values={easing}
+                    value={selected.ease ?? "Ease In Out"}
+                    change={(ease) => change({ ease: ease as Motion["ease"] })}
+                  />
+                </div>
+              </>
+            );
+          })()}
+          {!lib && selected.kind !== "None" && selected.kind !== "Path" && (
             <>
               <Field
                 {...{ name, unit, min, max }}

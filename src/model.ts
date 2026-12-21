@@ -33,7 +33,7 @@ export function resolution(ratio: Aspect, long: number): [number, number] {
 }
 export const choices = {
   In: ["None", "Fade", "Slide", "Pop", "Zoom", "Turn", "Rush", "Pull", "Rise", "Wipe", "Iris"],
-  Loop: ["None", "Float", "Pulse", "Spin", "Swing", "Shake", "Hover", "Light Sweep", "Beat Hit"],
+  Loop: ["None", "Float", "Pulse", "Spin", "Swing", "Shake", "Hover", "Light Sweep", "Beat Hit", "Path"],
   Out: ["None", "Fade", "Slide", "Pop", "Zoom", "Turn", "Wipe", "Iris"],
 } as const;
 export type Phase = keyof typeof choices;
@@ -70,7 +70,17 @@ export type Clip = {
   period?: number;
   /** Beat Hit: beat times in seconds from the layer start (music onsets). */
   hits?: number[];
+  /** Path: points the layer travels through, in px from where it stands. */
+  path?: PathPoint[];
+  /** Path: turn the layer to follow the direction of travel. */
+  orient?: boolean;
 };
+/**
+ * A point on a motion path, as an offset in project pixels from the layer's
+ * own position. `i` / `o` are Bézier handles relative to the point; a point
+ * without handles makes straight segments.
+ */
+export type PathPoint = { x: number; y: number; i?: [number, number]; o?: [number, number] };
 export type Transform = {
   x: number;
   y: number;
@@ -176,6 +186,7 @@ export const amounts: Record<PresetKind, [string, string, number, number, number
   Wipe: ["Softness", "%", 0, 50, 10],
   Iris: ["Softness", "%", 0, 50, 10],
   "Beat Hit": ["Punch", "%", 1, 60, 14],
+  Path: ["", "", 0, 1, 0],
 };
 /** Scene camera moves (clips on the Camera lane), name → designed pose at the end. */
 export const cameraMoves = ["Cam Push In", "Cam Pull Out", "Cam Pan Left", "Cam Pan Right", "Cam Drift", "Cam Rise", "Cam Shake"] as const;
@@ -408,7 +419,8 @@ export function makeClip(phase: Phase, kind: Kind, start: number, duration?: num
     duration: round(duration ?? (phase === "Loop" ? Math.max(p.duration, 1.2) : p.duration)),
     strength: 100,
     ...(lib ? {} : { amount: p.amount, ease: p.ease, angle: p.angle }),
-    ...(phase === "Loop" && !lib && kind !== "Light Sweep" && kind !== "Beat Hit" && !kind.startsWith("Cam ") ? { period: p.duration } : {}),
+    ...(phase === "Loop" && !lib && kind !== "Light Sweep" && kind !== "Beat Hit" && kind !== "Path" && !kind.startsWith("Cam ") ? { period: p.duration } : {}),
+    ...(kind === "Path" ? { path: defaultPath(), ease: "Ease In Out" as const } : {}),
   };
 }
 function motionOf(c: Clip): Motion {
@@ -426,6 +438,15 @@ const neutral = () => ({ x: 0, y: 0, scale: 100, rotation: 0, opacity: 100 });
 export function clipDelta(c: Clip, t: number) {
   const local = t - c.start,
     d = Math.max(0.01, c.duration);
+  if (c.kind === "Path") {
+    // Holds the first point before the block and stays at the end after it.
+    const pts = c.path?.length ? c.path : defaultPath();
+    const u = ease(clamp(local / d, 0, 1), c.ease ?? "Ease In Out");
+    const at = pathAt(pts, u);
+    // Strength scales the route; the heading should not be scaled with it.
+    const turn = c.orient ? (at.angle - pathAt(pts, 0).angle) / (c.strength / 100 || 1) : 0;
+    return { x: at.x, y: at.y, ...(c.orient ? { rotation: turn } : {}) };
+  }
   if (c.phase === "Loop" && (local < 0 || local > d)) return undefined;
   const move = byName(c.kind);
   if (move) {
@@ -480,6 +501,62 @@ export function sweeps(l: Layer, time: number) {
     });
   }
   return out;
+}
+export const defaultPath = (): PathPoint[] => [
+  { x: 0, y: 0, o: [160, -160] },
+  { x: 480, y: 0, i: [-160, -160] },
+];
+const segment = (a: PathPoint, b: PathPoint) =>
+  [
+    [a.x, a.y],
+    [a.x + (a.o?.[0] ?? 0), a.y + (a.o?.[1] ?? 0)],
+    [b.x + (b.i?.[0] ?? 0), b.y + (b.i?.[1] ?? 0)],
+    [b.x, b.y],
+  ] as [number, number][];
+export function bezier(s: [number, number][], t: number): [number, number] {
+  const u = 1 - t;
+  return [
+    u * u * u * s[0][0] + 3 * u * u * t * s[1][0] + 3 * u * t * t * s[2][0] + t * t * t * s[3][0],
+    u * u * u * s[0][1] + 3 * u * u * t * s[1][1] + 3 * u * t * t * s[2][1] + t * t * t * s[3][1],
+  ];
+}
+const tables = new WeakMap<PathPoint[], { pts: [number, number][]; len: number[] }>();
+/** Samples along the path with running length, so speed is even along it. */
+function table(path: PathPoint[]) {
+  let t = tables.get(path);
+  if (t) return t;
+  const pts: [number, number][] = [[path[0].x, path[0].y]],
+    len = [0];
+  for (let k = 0; k < path.length - 1; k++) {
+    const s = segment(path[k], path[k + 1]);
+    for (let j = 1; j <= 32; j++) {
+      const p = bezier(s, j / 32),
+        q = pts[pts.length - 1];
+      pts.push(p);
+      len.push(len[len.length - 1] + Math.hypot(p[0] - q[0], p[1] - q[1]));
+    }
+  }
+  t = { pts, len };
+  tables.set(path, t);
+  return t;
+}
+/** Position (and heading in degrees) at fraction `u` of the path's length. */
+export function pathAt(path: PathPoint[], u: number) {
+  if (path.length < 2) return { x: path[0]?.x ?? 0, y: path[0]?.y ?? 0, angle: 0 };
+  const { pts, len } = table(path),
+    total = len[len.length - 1];
+  if (!total) return { x: path[0].x, y: path[0].y, angle: 0 };
+  const want = clamp(u, 0, 1) * total;
+  let i = 1;
+  while (i < len.length - 1 && len[i] < want) i++;
+  const f = (want - len[i - 1]) / (len[i] - len[i - 1] || 1),
+    a = pts[i - 1],
+    b = pts[i];
+  return {
+    x: a[0] + (b[0] - a[0]) * f,
+    y: a[1] + (b[1] - a[1]) * f,
+    angle: (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI,
+  };
 }
 /** Wipe / Iris reveals at `time`: shown fraction 0..1 (1 = fully visible). */
 export function reveals(l: Layer, time: number) {

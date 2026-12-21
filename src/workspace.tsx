@@ -53,6 +53,7 @@ import "./master.css";
 import { useComposition } from "./media.ts";
 import { hit, type Assets } from "./assets.ts";
 import { TransformBox } from "./transformBox.tsx";
+import { PathEditor } from "./pathEditor.tsx";
 import { group as makeGroup, membersOf, moveInto, moveTo, rename, runs, ungroup } from "./groups.ts";
 import { Icon, Select, Slider, drag } from "./controls.tsx";
 export type Studio = {
@@ -521,6 +522,10 @@ export function Stage({
               update={(patch) => s.update(patch, chosen.id)}
             />
           )}
+          {chosen && !scenes && (() => {
+            const c = chosen.clips?.find((c) => c.id === s.clip && c.kind === "Path");
+            return c ? <PathEditor p={s.p} l={chosen} clip={c} time={local} update={(patch) => s.update(patch, chosen.id)} /> : null;
+          })()}
         </div>
       </div>
       <div className="transport">

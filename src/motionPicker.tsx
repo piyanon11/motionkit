@@ -26,6 +26,7 @@ const notes: Record<string, string> = {
   Wipe: "ปาดเปิดด้วย Mask ตามมุมที่ตั้ง ขอบนุ่มปรับได้",
   Iris: "เปิดเป็นวงกลมจากกลางชิ้นงาน",
   "Beat Hit": "เด้งตามจังหวะเพลงทุกบีตในช่วงก้อน (ไม่มีเพลงใช้ทุก 0.5 วินาที)",
+  Path: "เคลื่อนที่ตามเส้นทางที่วาดเอง ปรับเป็นเส้นตรงหรือโค้งได้บนภาพ (เลือกก้อนแล้วลากจุด)",
 };
 
 const W = 76,
@@ -93,6 +94,7 @@ function Thumb({ phase, kind }: { phase: Phase; kind: Kind }) {
       // Out previews sit still first, then leave.
       const t = phase === "Out" ? Math.min(length, Math.max(0, s - (period - length) / 2) + 0) : Math.min(length, s);
       const v = sample(l, t);
+      if (kind === "Path") v.x -= 240; // the default route runs left → right
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       ctx.globalAlpha = 0.18;
