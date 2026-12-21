@@ -114,10 +114,11 @@ export function Exporter({
         </div>
         {ae ? (
           <p>
-            วิดีโอจะเป็นภาพนิ่งและไม่รวมเสียง ชุดทดลองสำหรับ After Effects
-            รวมทุกฉากเป็นเลเยอร์ PNG พร้อมคีย์เฟรม Transform และ JSON ต้นฉบับ
-            ข้อความกับสไตล์จะเป็นภาพนิ่ง และรอยต่อจะใช้ Dissolve หรือ Cut เท่านั้น แตก ZIP
-            แล้วรัน Create Project.jsx ใน After Effects
+            ชุดสำหรับ After Effects: Keyframe จริงพร้อม Easing, Mask, วิดีโอต้นฉบับ
+            และเพลง แยก Comp ตามฉากพร้อม Transition แตก ZIP แล้วรัน Create
+            Project.jsx (File › Scripts › Run Script File) หรือใช้ปลั๊กอิน MotionKit
+            ระบบจะบันทึกเป็นไฟล์ .aep ให้ ข้อความมาเป็นภาพพร้อมเลเยอร์ข้อความที่แก้ได้
+            (ซ่อนไว้) ส่วนแอนิเมชันตัวอักษรจะเป็นเฟรมสุดท้าย
           </p>
         ) : (
           <>

@@ -38,6 +38,39 @@ export async function movieAsset(file: Blob): Promise<Asset> {
   ctx.drawImage(frame.canvas, 0, 0);
   return { ...asset(ctx.canvas), movie: { sink, start, duration }, file };
 }
+export type Sheet = {
+  canvas: HTMLCanvasElement;
+  name: string;
+  left: number;
+  top: number;
+  hidden: boolean;
+};
+/** Crop a transparent render to its visible pixels. */
+function crop(c: HTMLCanvasElement) {
+  const { width: w, height: h } = c,
+    d = c.getContext("2d")!.getImageData(0, 0, w, h).data;
+  let x0 = w,
+    y0 = h,
+    x1 = -1,
+    y1 = -1;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (d[(y * w + x) * 4 + 3] > 2) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+  if (x1 < 0) return undefined;
+  const out = bitmap(x1 - x0 + 1, y1 - y0 + 1);
+  out.drawImage(c, -x0, -y0);
+  return { canvas: out.canvas, left: x0, top: y0 };
+}
+/**
+ * Render an Illustrator (PDF-compatible) page. Files saved with "Create Acrobat
+ * Layers" carry optional content groups: each becomes its own sheet, cropped
+ * and positioned on the page, top layer first.
+ */
 export async function illustrator(file: File) {
   const pdf = await import("pdfjs-dist");
   pdf.GlobalWorkerOptions.workerSrc = (
@@ -54,16 +87,67 @@ export async function illustrator(file: File) {
     const viewport = page.getViewport({
       scale: Math.min(3, 3000 / Math.max(size.width, size.height)),
     });
-    const ctx = bitmap(viewport.width, viewport.height);
-    await page.render({
-      canvas: ctx.canvas,
-      viewport,
-      background: "rgba(0,0,0,0)",
-    }).promise;
-    return ctx.canvas;
+    const draw = async (config?: unknown) => {
+      const ctx = bitmap(viewport.width, viewport.height, true);
+      await page.render({
+        canvas: ctx.canvas,
+        viewport,
+        background: "rgba(0,0,0,0)",
+        ...(config ? { optionalContentConfigPromise: Promise.resolve(config as never) } : {}),
+      }).promise;
+      return ctx.canvas;
+    };
+    const page0 = await draw();
+    const sheets: Sheet[] = [];
+    const config = await doc.getOptionalContentConfig();
+    const ids: string[] = [];
+    const flatten = (o: unknown) => {
+      if (typeof o === "string") ids.push(o);
+      else if (Array.isArray(o)) o.forEach(flatten);
+      else if (o && typeof o === "object" && "order" in o) flatten((o as { order: unknown }).order);
+    };
+    flatten(config.getOrder());
+    if (ids.length > 1 && ids.length <= 60) {
+      const initial = new Map(ids.map((id) => [id, !!config.getGroup(id)?.visible]));
+      const only = async (keep?: string) => {
+        for (const id of ids) config.setVisibility(id, id === keep);
+        return crop(await draw(config));
+      };
+      for (const id of ids) {
+        const c = await only(id);
+        if (c)
+          sheets.push({
+            ...c,
+            name: config.getGroup(id)?.name || "Layer",
+            hidden: !initial.get(id),
+          });
+      }
+      const rest = await only();
+      if (rest) sheets.push({ ...rest, name: file.name + " (base)", hidden: false });
+    }
+    return { page: page0, sheets: sheets.length > 1 ? sheets : [] };
   } finally {
     await task.destroy();
   }
+}
+/** Scene-edit detection: cut times (seconds from the clip's start). */
+export async function detectShots(movie: Movie, progress?: (n: number) => void) {
+  const { cuts } = await import("./shots.ts");
+  const step = 1 / 6,
+    times: number[] = [];
+  for (let t = 0; t < movie.duration; t += step) times.push(movie.start + t);
+  const small = bitmap(16, 9, true),
+    frames: { t: number; sig: Uint8ClampedArray }[] = [];
+  let i = 0;
+  for await (const f of movie.sink.canvasesAtTimestamps(times)) {
+    if (f) {
+      small.drawImage(f.canvas as HTMLCanvasElement, 0, 0, 16, 9);
+      frames.push({ t: times[i] - movie.start, sig: small.getImageData(0, 0, 16, 9).data.slice() });
+    }
+    i++;
+    progress?.(i / times.length);
+  }
+  return cuts(frames);
 }
 // One forward decoder per visible layer. Start a fresh sequence when seeking backwards.
 class Reader {
@@ -121,7 +205,9 @@ export class Composer {
           const elapsed = time - l.start;
           const frame = await reader.read(
             a.movie,
-            l.repeatVideo ? elapsed % a.movie.duration : elapsed,
+            l.repeatVideo
+              ? (elapsed + (l.offset ?? 0)) % a.movie.duration
+              : elapsed + (l.offset ?? 0),
           );
           if (frame) views[l.id] = { ...a, image: frame as HTMLCanvasElement };
         }),

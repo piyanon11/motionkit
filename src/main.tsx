@@ -24,6 +24,7 @@ import {
 } from "./model.ts";
 import { LayerList, Stage, Timeline, type Studio } from "./workspace.tsx";
 import { Inspector, Icon } from "./controls.tsx";
+import { keyed, props, setKey } from "./keys.ts";
 import { Dialog, Exporter } from "./dialogs.tsx";
 import { save, load } from "./storage.ts";
 
@@ -39,7 +40,7 @@ import { loadFonts, fitText } from "./paint.ts";
 import { Scenes, SceneSettings, TransitionDialog, Preview } from "./scenes.tsx";
 import "./studio.css";
 import { alignJoin } from "./story.ts";
-import { audioFile, musicAsset, useSound, unlock } from "./media.ts";
+import { audioFile, detectShots, musicAsset, useSound, unlock } from "./media.ts";
 import { Setup, Mock } from "./ooh.tsx";
 import { compose, prepare, type Smart } from "./auto.ts";
 import { LayerReview } from "./LayerReview.tsx";
@@ -240,6 +241,18 @@ function Editor({ initial }: { initial: Session }) {
   }
   function update(patch: Partial<Layer>, key = id) {
     const v = current.current.scenes[current.current.index];
+    // A property with keyframes takes edits as a key at the playhead, as in AE.
+    const target = v.layers.find((l) => l.id === key);
+    if (target?.keys && !("keys" in patch)) {
+      let keys = target.keys;
+      patch = { ...patch };
+      for (const prop of props)
+        if (prop in patch && keyed(keys, prop)) {
+          keys = setKey(keys, prop, time - target.start, patch[prop]!);
+          delete patch[prop];
+        }
+      patch.keys = keys;
+    }
     if (patch.text && selected && patch.text.value !== selected.text?.value) {
       const offset = Math.max(
         selected.motion.In.kind === "None" ? 0 : selected.motion.In.duration,
@@ -254,6 +267,43 @@ function Editor({ initial }: { initial: Session }) {
       ...v,
       layers: v.layers.map((l) => (l.id === key ? { ...l, ...patch } : l)),
     });
+  }
+  // Scene-edit detection: one layer per shot, playing back exactly as before.
+  async function splitShots() {
+    const l = selected,
+      movie = l && assets.current[l.asset]?.movie;
+    if (!l || !movie) return;
+    tell("กำลังหาจุดตัดช็อต…");
+    const cutsAt = await detectShots(movie);
+    const off = l.offset ?? 0,
+      len = l.end - l.start;
+    const bounds = [
+      off,
+      ...cutsAt.filter((t) => t > off + 0.2 && t < Math.min(movie.duration, off + len) - 0.2),
+    ];
+    if (bounds.length < 2) {
+      tell("ไม่พบจุดตัดช็อตในช่วงนี้ของคลิป");
+      return;
+    }
+    const parts = bounds.map((b, i) => ({
+      ...l,
+      id: crypto.randomUUID(),
+      name: l.name + " · Shot " + (i + 1),
+      offset: b,
+      keys: undefined,
+      start: Math.round((l.start + b - off) * 1000) / 1000,
+      end:
+        i + 1 < bounds.length
+          ? Math.round((l.start + bounds[i + 1] - off) * 1000) / 1000
+          : l.end,
+    }));
+    const v = current.current.scenes[current.current.index];
+    change({
+      ...v,
+      layers: v.layers.flatMap((x) => (x.id === l.id ? parts.slice().reverse() : [x])),
+    });
+    select(parts[0].id);
+    tell(parts.length + " shots");
   }
   function remove(key: string) {
     const layers = p.layers.filter((l) => l.id !== key);
@@ -503,7 +553,9 @@ function Editor({ initial }: { initial: Session }) {
             };
         tell(
           result.simplified
-            ? "บาง Mask หรือ Effect อาจแสดงต่างจาก Photoshop"
+            ? result.layers.length +
+                " layers imported · ยังไม่รองรับ: " +
+                (result.lost.join(", ") || "บาง Mask หรือ Effect")
             : result.layers.length + " layers imported",
         );
       } else tell("");
@@ -691,6 +743,12 @@ function Editor({ initial }: { initial: Session }) {
         </nav>
         <Inspector
           key={id}
+          size={(([w, h]) => ({ w, h }))(dimensions(p.ratio))}
+          time={time}
+          seek={(t) => {
+            setMaster(false);
+            seek(t);
+          }}
           fit={() => {
             if (selected?.text) {
               const [w, h] = dimensions(p.ratio);
@@ -710,6 +768,11 @@ function Editor({ initial }: { initial: Session }) {
             setPlaying(true);
           }}
           l={selected}
+          shots={
+            selected && assets.current[selected.asset]?.movie
+              ? splitShots
+              : undefined
+          }
           {...{ update, duplicate }}
           remove={() => remove(id)}
         />
@@ -793,7 +856,7 @@ function Editor({ initial }: { initial: Session }) {
         <Dialog title="Import media" close={close}>
           <p>{files.map((f) => f.name).join(", ")}</p>
           {files.some((f) => /\.(ai|pdf)$/i.test(f.name)) && (
-            <p>AI ต้องมี PDF ในไฟล์ ระบบจะใช้หน้าแรกเป็นภาพเดียว</p>
+            <p>AI ต้องบันทึกแบบ PDF Compatible ระบบใช้หน้าแรก ถ้าเปิด Create Acrobat Layers ไว้ จะแยกเลเยอร์ตามไฟล์ AI ให้</p>
           )}
           {files.some((f) => /\.(mp4|mov|m4v|webm)$/i.test(f.name)) && (
             <p>วิดีโอใช้เฉพาะภาพ เพิ่ม MP3 หรือ WAV เป็นเพลงประกอบได้</p>
