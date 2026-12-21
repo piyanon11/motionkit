@@ -31,9 +31,35 @@
   border-radius: 5px;
 }
 .safeBtn {
-  padding: 5px;
-  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 4px 9px 4px 7px;
+  font-size: 0.82rem;
   color: #adb8bd;
+  border: 1px solid #353c41;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.safeBtn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.safeBtn:hover {
+  background: #23292d;
+}
+.safeBtn[aria-pressed="true"] {
+  background: #1c3a31;
+  border-color: #2f6a57;
+}
+@media (max-width: 860px) {
+  .safeBtn span {
+    display: none;
+  }
+  .safeBtn {
+    padding: 5px;
+  }
 }
 .safeBtn[aria-pressed="true"],
 .dialog a {

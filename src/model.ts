@@ -437,21 +437,25 @@ export function clipDelta(c: Clip, t: number) {
   const m = motionOf(c),
     v = neutral();
   if (c.kind === "Beat Hit") {
-    // A punch on every beat: quick swell, fast decay, a tiny kick of rotation.
+    // A punch on every beat: a snap up in 40 ms, then a springy settle that
+    // dips below rest once, with a lift and a kick of rotation that alternates.
     const hits = c.hits ?? Array.from({ length: Math.ceil(d / 0.5) }, (_, i) => c.start + i * 0.5);
     let pulse = 0,
       sign = 1;
-    for (const h of hits) {
-      const dt = t - h;
-      if (h < c.start - 1e-6 || h > c.start + d + 1e-6 || dt < -0.03 || dt > 0.45) continue;
-      const k = dt < 0 ? (dt + 0.03) / 0.03 : Math.exp(-dt / 0.09);
-      if (k > pulse) {
-        pulse = k;
-        sign = hits.indexOf(h) % 2 ? -1 : 1;
-      }
+    // The latest beat that has started (or is about to) drives the pose.
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const h = hits[i],
+        dt = t - h;
+      if (h < c.start - 1e-6 || h > c.start + d + 1e-6 || dt < -0.04) continue;
+      if (dt > 0.7) break;
+      pulse = dt < 0 ? (dt + 0.04) / 0.04 : Math.exp(-dt / 0.15) * Math.cos(dt * Math.PI * 2 * 1.6);
+      sign = i % 2 ? -1 : 1;
+      break;
     }
-    v.scale *= 1 + (m.amount / 100) * pulse;
-    v.rotation += sign * pulse * m.amount * 0.12;
+    const k = m.amount / 100;
+    v.scale *= 1 + k * 2.2 * pulse;
+    v.y -= k * 140 * Math.max(0, pulse);
+    v.rotation += sign * pulse * m.amount * 0.3;
     return v;
   }
   if (c.phase === "In") envelope(v, m, ease(clamp(local / d, 0, 1), m.ease));

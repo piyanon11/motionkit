@@ -21,6 +21,10 @@ import {
   Clock,
   Trash2,
   Video,
+  ShieldCheck,
+  Wind,
+  Scaling,
+  Crosshair,
   Folder,
   FolderOpen,
   ChevronRight,
@@ -433,34 +437,38 @@ export function Stage({
         <button
           className="safeBtn"
           aria-pressed={safe}
-          title="พื้นที่ปลอดภัย 5%"
+          title="Safe: แสดงเส้นพื้นที่ปลอดภัย 5% จากขอบจอ วางข้อความไว้ในเส้นนี้เพื่อไม่ให้ถูกตัด"
           onClick={() => setSafe(!safe)}
         >
-          Safe
+          <ShieldCheck />
+          <span>Safe</span>
         </button>
         <button
           className="safeBtn"
           aria-pressed={s.p.motionBlur !== false}
-          title="Motion blur: เบลอตามทิศทางตอนชิ้นงานเคลื่อนที่เร็ว (ใช้ทั้งพรีวิวและไฟล์ส่งออก)"
+          title="Blur: เบลอตามทิศทางตอนชิ้นงานเคลื่อนที่เร็ว ให้ดูลื่นเหมือนถ่ายจริง (ใช้ทั้งพรีวิวและไฟล์ส่งออก)"
           onClick={() => s.change({ ...s.p, motionBlur: s.p.motionBlur === false })}
         >
-          Blur
+          <Wind />
+          <span>Blur</span>
         </button>
         <button
           className="safeBtn"
           aria-pressed={guides.box}
-          title="กรอบ Transform: มุม = ย่อ/ขยาย, กลางขอบ = เอียง, ปุ่มกลมด้านบน = หมุน"
+          title="Box: แสดงกรอบรอบเลเยอร์ที่เลือก ลากมุมเพื่อย่อ/ขยาย ลากจุดกลางขอบเพื่อเอียง ลากปุ่มกลมเพื่อหมุน"
           onClick={() => toggleGuide("box")}
         >
-          Box
+          <Scaling />
+          <span>Box</span>
         </button>
         <button
           className="safeBtn"
           aria-pressed={guides.pivot}
-          title="แกนหมุน (Anchor point): ลากเพื่อเปลี่ยนจุดหมุนและจุดย่อขยาย"
+          title="Pivot: แสดงแกนหมุน (จุดสีส้ม) ลากไปวางตรงที่อยากให้ภาพหมุนหรือย่อขยายรอบจุดนั้น ภาพไม่ขยับ"
           onClick={() => toggleGuide("pivot")}
         >
-          Pivot
+          <Crosshair />
+          <span>Pivot</span>
         </button>
         <div className="zoom">
           <Icon
