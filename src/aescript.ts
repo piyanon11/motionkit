@@ -1,5 +1,5 @@
 // Pure parts of the After Effects kit (no DOM), shared with tests.
-import { animated, bake, maskBox, type Layer, type Mask } from "./model.ts";
+import { animated, bake, clipsOf, maskBox, type Layer, type Mask } from "./model.ts";
 import { aeEase, props, type Key, type Prop } from "./keys.ts";
 
 export type AEKey = {
@@ -44,6 +44,37 @@ export function aeTrack(l: Layer, fps: number) {
   return { statics, keys };
 }
 const round = (v: number) => Math.round(v * 10000) / 10000;
+
+/**
+ * Light Sweep clips as CC Light Sweep keys: the band centre crosses the
+ * layer once per pass (layer pixels, comp time), held between passes.
+ */
+export function aeSweeps(l: Layer, w: number, h: number) {
+  const out: { t: number; x: number; y: number; hold: boolean }[] = [];
+  let intensity = 0,
+    angle = 20;
+  for (const c of clipsOf(l)) {
+    if (c.kind !== "Light Sweep") continue;
+    intensity = Math.max(intensity, ((c.amount ?? 85) * c.strength) / 100);
+    angle = c.angle ?? 20;
+    const r = (angle * Math.PI) / 180,
+      dx = Math.cos(r),
+      dy = Math.sin(r),
+      reach = Math.abs(w * dx) + Math.abs(h * dy) * 1.3;
+    const pass = Math.max(0.05, Math.min(c.period ?? c.duration, c.duration));
+    for (let a = 0; a < c.duration - 0.01; a += pass) {
+      // A pass that starts where the last ended begins one tick later, so the
+      // held end key is not overwritten.
+      const t0 = l.start + c.start + a + (a > 0 ? 0.01 : 0),
+        t1 = l.start + c.start + Math.min(c.duration, a + pass);
+      out.push({ t: round(t0), x: round(w / 2 - (dx * reach) / 2), y: round(h / 2 - (dy * reach) / 2), hold: false });
+      out.push({ t: round(t1), x: round(w / 2 + (dx * reach) / 2), y: round(h / 2 + (dy * reach) / 2), hold: true });
+    }
+  }
+  return out.length
+    ? { keys: out, intensity: round(intensity), direction: angle, width: round(Math.max(w, h) * 0.12) }
+    : undefined;
+}
 
 /** AE mask path in layer pixels (origin top-left of the layer's image). */
 export function maskShape(m: Mask, w: number, h: number) {
@@ -142,7 +173,10 @@ try{
    var layer=comp.layers.add(footage(l.path));layer.name=l.name;layer.startTime=l.start-(l.video?l.video.offset:0);
    if(l.video&&l.video.loop){layer.timeRemapEnabled=true;layer.property("ADBE Time Remapping").expression="loopOut('cycle')";}
    layer.inPoint=l.start;try{layer.outPoint=l.end;}catch(e){}layer.enabled=l.enabled;
-   transform(layer,l);mask(layer,l.mask);if(l.blend)try{layer.blendingMode=BlendingMode[l.blend];}catch(e){}
+   transform(layer,l);mask(layer,l.mask);if(l.sweep)try{var fx=layer.property("ADBE Effect Parade").addProperty("CC Light Sweep"),ce=fx.property("Center");
+    fx.property("Direction").setValue(l.sweep.direction);fx.property("Width").setValue(l.sweep.width);fx.property("Sweep Intensity").setValue(l.sweep.intensity);
+    for(var q=0;q<l.sweep.keys.length;q++){var sk=l.sweep.keys[q];ce.setValueAtTime(sk.t,[sk.x,sk.y]);if(sk.hold)ce.setInterpolationTypeAtKey(ce.nearestKeyIndex(sk.t),KeyframeInterpolationType.LINEAR,KeyframeInterpolationType.HOLD);}}catch(e){}
+   if(l.blend)try{layer.blendingMode=BlendingMode[l.blend];}catch(e){}
    if(l.text){var tl=comp.layers.addText(l.text.value),doc=tl.property("ADBE Text Properties").property("ADBE Text Document").value;
     try{doc.font=l.text.font;}catch(e){}
     doc.fontSize=l.text.size;doc.fillColor=l.text.color;doc.applyFill=true;doc.applyStroke=false;doc.tracking=l.text.tracking;

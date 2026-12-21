@@ -32,6 +32,7 @@ import {
   type Aspect,
 } from "./model.ts";
 import { Master, type MasterProps } from "./master.tsx";
+import { ClipLane, MOTION_TYPE, clipRows, dropMotion } from "./clipLane.tsx";
 import { keyTimes, near } from "./keys.ts";
 import "./master.css";
 import { useComposition } from "./media.ts";
@@ -45,6 +46,9 @@ export type Studio = {
   ids: string[];
   select: (id: string) => void;
   pick: (ids: string[], primary: string) => void;
+  /** Selected motion clip id ("" for none) and how to select one. */
+  clip: string;
+  pickClip: (layer: string, clip: string) => void;
   update: (patch: Partial<Layer>, id?: string) => void;
   change: (p: Project) => void;
 };
@@ -496,11 +500,27 @@ export function Timeline({
               <div
                 key={l.id}
                 className={"lane " + (s.id === l.id ? "current" : "")}
+                style={{ ["--rows" as string]: clipRows(l) }}
               >
                 <button className="label" onClick={() => s.select(l.id)}>
                   <Label s={s} l={l} />
                 </button>
-                <div className="track" onPointerDown={scrub}>
+                <div
+                  className="track"
+                  onPointerDown={scrub}
+                  onDragOver={(e) => {
+                    if (e.dataTransfer.types.includes(MOTION_TYPE)) {
+                      e.preventDefault();
+                      e.currentTarget.classList.add("dropping");
+                    }
+                  }}
+                  onDragLeave={(e) => e.currentTarget.classList.remove("dropping")}
+                  onDrop={(e) => {
+                    e.currentTarget.classList.remove("dropping");
+                    if (dropMotion(e, l, s, e.currentTarget.querySelector(".clip")))
+                      e.preventDefault();
+                  }}
+                >
                   <div
                     className={"clip c" + l.color}
                     style={{
@@ -511,20 +531,12 @@ export function Timeline({
                     title={l.name + " • " + l.start + " – " + l.end + " s"}
                     onPointerDown={(e) => trim(e, l, "move")}
                   >
-                    {markers(l).map((t) => (
+                    <ClipLane l={l} s={s} />
+                    {keyTimes(l.keys).map((k) => (
                       <i
-                        key={t}
-                        className={
-                          keyTimes(l.keys).some((k) => near(l.start + k, t))
-                            ? "key"
-                            : undefined
-                        }
-                        style={{
-                          left:
-                            "clamp(19px," +
-                            ((t - l.start) / (l.end - l.start)) * 100 +
-                            "%,100% - 16px)",
-                        }}
+                        key={k}
+                        className="key"
+                        style={{ left: (k / (l.end - l.start)) * 100 + "%" }}
                       />
                     ))}
                     <div

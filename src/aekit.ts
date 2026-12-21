@@ -5,7 +5,7 @@
 import { dimensions } from "./model.ts";
 import type { Assets } from "./assets.ts";
 import { pixels } from "./paint.ts";
-import { aeTrack, maskShape, script } from "./aescript.ts";
+import { aeSweeps, aeTrack, maskShape, script } from "./aescript.ts";
 import { schedule, total, type Film } from "./story.ts";
 
 const aeBlend: Record<string, string> = {
@@ -99,6 +99,7 @@ export async function aeKit(
         end: l.end,
         enabled: !l.hidden,
         ...aeTrack(l, fps),
+        sweep: aeSweeps(l, size[0], size[1]),
         mask: l.mask && {
           ...maskShape(l.mask, size[0], size[1]),
           feather: l.mask.feather,

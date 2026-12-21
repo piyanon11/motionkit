@@ -25,6 +25,7 @@ import {
   resized,
   type Project,
   type Layer,
+  clipsOf,
 } from "./model.ts";
 import { LayerList, Stage, Timeline, type Studio } from "./workspace.tsx";
 import { Inspector, Icon } from "./controls.tsx";
@@ -143,6 +144,13 @@ function Editor({ initial }: { initial: Session }) {
   // Multi-selection: `picked` holds every selected layer while the primary
   // (`id`) is one of them; any plain select() falls back to one layer.
   const [picked, setPicked] = useState<string[]>([]);
+  /** The motion clip selected on the timeline (Delete removes it, Inspector edits it). */
+  const [clipId, setClipId] = useState("");
+  // Apply a per-layer change to every selected layer in one history step.
+  function each(fn: (l: Layer) => Partial<Layer>) {
+    const v = current.current.scenes[current.current.index];
+    change({ ...v, layers: v.layers.map((l) => (ids.includes(l.id) ? { ...l, ...fn(l) } : l)) });
+  }
   const ids = picked.includes(id)
     ? p.layers.filter((l) => picked.includes(l.id)).map((l) => l.id)
     : selected
@@ -275,7 +283,7 @@ function Editor({ initial }: { initial: Session }) {
     }
     if (patch.text && selected && patch.text.value !== selected.text?.value) {
       const offset = Math.max(
-        selected.motion.In.kind === "None" ? 0 : selected.motion.In.duration,
+        ...clipsOf(selected).filter((c) => c.phase === "In").map((c) => c.start + c.duration),
         patch.text.animation === "None" ? 0 : patch.text.speed,
       );
       if (time < selected.start + offset || time >= selected.end)
@@ -375,6 +383,14 @@ function Editor({ initial }: { initial: Session }) {
       select(key);
       setPicked([key]);
     },
+    clip: clipId,
+    pickClip: (layer, clip) => {
+      if (layer !== id || !picked.includes(layer)) {
+        select(layer);
+        setPicked([layer]);
+      }
+      setClipId(clip);
+    },
     pick: (keys, primary) => {
       select(primary);
       setPicked(keys);
@@ -430,6 +446,12 @@ function Editor({ initial }: { initial: Session }) {
       if (e.code === "Space") {
         e.preventDefault();
         play();
+      }
+      if ((e.key === "Backspace" || e.key === "Delete") && selected && clipsOf(selected).some((c) => c.id === clipId)) {
+        e.preventDefault();
+        update({ clips: clipsOf(selected).filter((c) => c.id !== clipId) });
+        setClipId("");
+        return;
       }
       if (e.key === "Backspace" || e.key === "Delete") {
         if (selected) {
@@ -840,6 +862,9 @@ function Editor({ initial }: { initial: Session }) {
         <Inspector
           key={id}
           count={ids.length}
+          clip={clipId}
+          setClip={setClipId}
+          each={each}
           time={time}
           seek={(t) => {
             setMaster(false);
@@ -851,13 +876,15 @@ function Editor({ initial }: { initial: Session }) {
               update(fitText(selected, w, h));
             }
           }}
-          preview={(phase, duration) => {
+          preview={(phase, duration, from) => {
             if (!selected) return;
             setMaster(false);
             const start =
-              phase === "Out"
-                ? Math.max(selected.start, selected.end - duration)
-                : selected.start;
+              from !== undefined
+                ? selected.start + from
+                : phase === "Out"
+                  ? Math.max(selected.start, selected.end - duration)
+                  : selected.start;
             previewEnd.current = Math.min(selected.end, start + duration);
             setTime(start);
             replay((v) => v + 1);

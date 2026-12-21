@@ -158,7 +158,7 @@ export function Field({
   );
 }
 import { Typography, LayerStyles } from "./layerTools.tsx";
-import { MotionPicker } from "./motionPicker.tsx";
+import { MotionTab } from "./motionTab.tsx";
 import { byName } from "./library.ts";
 import { KeyActions, KeyEase, KeyField, LayerSource, MaskTools } from "./keyTools.tsx";
 type Edit = {
@@ -172,10 +172,17 @@ type Edit = {
   update: (patch: Partial<Layer>) => void;
   remove: () => void;
   duplicate: () => void;
-  preview: (phase: Phase, duration: number) => void;
+  preview: (phase: Phase, duration: number, from?: number) => void;
+  clip?: string;
+  setClip?: (id: string) => void;
+  /** Apply a change to every selected layer. */
+  each?: (fn: (l: Layer) => Partial<Layer>) => void;
 };
 export function Inspector({
   count = 1,
+  clip,
+  setClip,
+  each,
   shots,
   l,
   time,
@@ -276,81 +283,9 @@ export function Inspector({
           </div>
         </section>
       ) : (
-        <section>
-          <div className="segments">
-            {(["In", "Loop", "Out"] as Phase[]).map((v) => (
-              <button
-                className={phase === v ? "active" : ""}
-                key={v}
-                onClick={() => setPhase(v)}
-              >
-                {v}
-              </button>
-            ))}
-          </div>
-          {count > 1 && (
-            <p className="note multiNote">ท่าที่เลือกจะใช้กับทั้ง {count} เลเยอร์ที่เลือกไว้</p>
-          )}
-          <MotionPicker
-            phase={phase}
-            value={m.kind}
-            pick={(k) => {
-              const config = preset(phase, k);
-              edit(config);
-              if (k !== "None") preview(phase, config.duration);
-            }}
-          />
-          {m.kind !== "None" && (
-            <div className="settings" key={l.id + phase + m.kind}>
-              <div className="row">
-                <h3>Settings</h3>
-                <Icon
-                  name="Reset movement"
-                  onClick={() => edit(preset(phase, m.kind))}
-                >
-                  <RotateCcw />
-                </Icon>
-              </div>
-              <Field
-                name="Duration"
-                unit="s"
-                value={m.duration}
-                min={0.1}
-                max={
-                  phase === "Loop"
-                    ? Math.max(4, m.duration)
-                    : Math.max(0.1, round(l.end - l.start))
-                }
-                step={0.1}
-                change={(duration) => edit({ duration })}
-              />
-              <Field
-                {...{ name, unit, min, max }}
-                value={m.amount}
-                change={(amount) => edit({ amount })}
-              />
-              {(m.kind === "Slide" || m.kind === "Rise") && (
-                <Field
-                  name="Angle"
-                  unit="°"
-                  value={m.angle}
-                  min={0}
-                  max={360}
-                  change={(angle) => edit({ angle })}
-                />
-              )}
-              {!fromLibrary && <div className="field">
-                <span>Easing</span>
-                <Select
-                  name="Easing"
-                  values={easing}
-                  value={m.ease}
-                  change={(ease) => edit({ ease: ease as Motion["ease"] })}
-                />
-              </div>}
-            </div>
-          )}
-        </section>
+        <MotionTab
+          {...{ l, phase, setPhase, count, clip, setClip, each, update, preview, time, seek }}
+        />
       )}
     </aside>
   );
