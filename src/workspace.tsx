@@ -41,7 +41,10 @@ export type Studio = {
   p: Project;
   assets: Assets;
   id: string;
+  /** Every selected layer, front-first; the primary `id` is one of them. */
+  ids: string[];
   select: (id: string) => void;
+  pick: (ids: string[], primary: string) => void;
   update: (patch: Partial<Layer>, id?: string) => void;
   change: (p: Project) => void;
 };
@@ -75,9 +78,34 @@ export function LayerList({
   s: Studio;
   add: () => void;
   addText: () => void;
-  remove: (id: string) => void;
+  remove: (ids: string[]) => void;
 }) {
-  const [over, setOver] = useState("");
+  // Drop marker: the row and whether the drop goes below it.
+  const [over, setOver] = useState<{ id: string; after: boolean } | null>(null);
+  const layers = s.p.layers,
+    many = s.ids.length > 1;
+  function click(e: React.MouseEvent, l: Layer) {
+    if (e.metaKey || e.ctrlKey) {
+      const next = s.ids.includes(l.id) ? s.ids.filter((x) => x !== l.id) : [...s.ids, l.id];
+      if (next.length) s.pick(next, next.includes(s.id) ? s.id : next[0]);
+    } else if (e.shiftKey && s.id) {
+      const a = layers.findIndex((x) => x.id === s.id),
+        b = layers.indexOf(l);
+      const range = layers.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id);
+      s.pick(range, s.id);
+    } else s.select(l.id);
+  }
+  function drop(target: Layer, after: boolean, dragged: string) {
+    // Dragging a selected row moves the whole selection, keeping its order.
+    const moving = s.ids.includes(dragged) ? s.ids : [dragged];
+    if (moving.includes(target.id)) return;
+    const rest = layers.filter((x) => !moving.includes(x.id)),
+      block = layers.filter((x) => moving.includes(x.id));
+    const at = rest.indexOf(target) + (after ? 1 : 0);
+    rest.splice(at, 0, ...block);
+    s.change({ ...s.p, layers: rest });
+  }
+  const hiddenAll = many && layers.filter((l) => s.ids.includes(l.id)).every((l) => l.hidden);
   return (
     <aside className="layers">
       <div className="row">
@@ -94,57 +122,80 @@ export function LayerList({
         <Type />
         เพิ่มข้อความ
       </button>
-      {s.p.layers.map((l) => (
-        <div
-          className={
-            "layer " +
-            (l.id === s.id ? "selected " : "") +
-            (l.id === over ? "over" : "")
-          }
-          key={l.id}
-          draggable
-          onDragStart={(e) => e.dataTransfer.setData("layer-id", l.id)}
-          onDragOver={(e) => {
-            if (e.dataTransfer.types.includes("layer-id")) {
-              e.preventDefault();
-              setOver(l.id);
-            }
-          }}
-          onDragEnd={() => setOver("")}
-          onDrop={(e) => {
-            const id = e.dataTransfer.getData("layer-id");
-            if (!id) return;
-            const layers = [...s.p.layers],
-              from = layers.findIndex((v) => v.id === id),
-              to = layers.indexOf(l);
-            if (from < 0) return;
-            layers.splice(to, 0, ...layers.splice(from, 1));
-            s.change({ ...s.p, layers });
-            setOver("");
-          }}
-        >
-          <button
-            className="label"
-            title={l.name}
-            onClick={() => s.select(l.id)}
-          >
-            <Label s={s} l={l} />
-          </button>
+      {many && (
+        <div className="multi">
+          <span>เลือก {s.ids.length} เลเยอร์</span>
           <Icon
-            name={"Delete " + l.name}
-            className="del"
-            onClick={() => remove(l.id)}
+            name={hiddenAll ? "Show selected layers" : "Hide selected layers"}
+            onClick={() => s.update({ hidden: !hiddenAll })}
           >
+            {hiddenAll ? <EyeOff /> : <Eye />}
+          </Icon>
+          <Icon name="Delete selected layers" onClick={() => remove(s.ids)}>
             <Trash2 />
           </Icon>
-          <Icon
-            name={(l.hidden ? "Show " : "Hide ") + l.name}
-            onClick={() => s.update({ hidden: !l.hidden }, l.id)}
-          >
-            {l.hidden ? <EyeOff /> : <Eye />}
-          </Icon>
         </div>
-      ))}
+      )}
+      <div className="layerRows">
+        {layers.map((l) => (
+          <div
+            className={
+              "layer " +
+              (s.ids.includes(l.id) ? "selected " : "") +
+              (l.id === s.id && many ? "primary " : "") +
+              (over?.id === l.id ? (over.after ? "overBelow" : "overAbove") : "")
+            }
+            key={l.id}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData("layer-id", l.id);
+              e.dataTransfer.effectAllowed = "move";
+            }}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes("layer-id")) return;
+              e.preventDefault();
+              const r = e.currentTarget.getBoundingClientRect();
+              const after = e.clientY > r.top + r.height / 2;
+              if (over?.id !== l.id || over.after !== after) setOver({ id: l.id, after });
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null);
+            }}
+            onDragEnd={() => setOver(null)}
+            onDrop={(e) => {
+              const dragged = e.dataTransfer.getData("layer-id");
+              const r = e.currentTarget.getBoundingClientRect();
+              if (dragged) drop(l, e.clientY > r.top + r.height / 2, dragged);
+              setOver(null);
+            }}
+          >
+            <button
+              className="label"
+              title={l.name + "\nคลิก: เลือก · ⌘/Ctrl: เพิ่มทีละอัน · Shift: เลือกช่วง · ลากเพื่อเรียงลำดับ"}
+              onClick={(e) => click(e, l)}
+            >
+              <Label s={s} l={l} />
+            </button>
+            <Icon
+              name={"Delete " + l.name}
+              className="del"
+              onClick={() => remove(s.ids.includes(l.id) ? s.ids : [l.id])}
+            >
+              <Trash2 />
+            </Icon>
+            <Icon
+              name={(l.hidden ? "Show " : "Hide ") + l.name}
+              onClick={() =>
+                s.ids.includes(l.id) && many
+                  ? s.update({ hidden: !l.hidden })
+                  : s.update({ hidden: !l.hidden }, l.id)
+              }
+            >
+              {l.hidden ? <EyeOff /> : <Eye />}
+            </Icon>
+          </div>
+        ))}
+      </div>
       <button className="drop" onClick={add}>
         <Upload />
         วางภาพ วิดีโอ หรือเพลง

@@ -225,8 +225,29 @@ aside {
   color: var(--mint);
   border-color: #2f5247;
 }
-.layer.over {
-  box-shadow: inset 0 2px var(--mint);
+.layer.overAbove {
+  box-shadow: inset 0 3px var(--mint);
+}
+.layer.overBelow {
+  box-shadow: inset 0 -3px var(--mint);
+}
+.layer.primary {
+  outline: 1px solid var(--mint);
+  outline-offset: -1px;
+}
+.multi {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  margin: 0.5em 0;
+  padding: 0.3em 0.3em 0.3em 0.8em;
+  border-radius: 8px;
+  background: #1c2b27;
+  color: var(--mint);
+  font-size: 0.85rem;
+}
+.multi span {
+  flex: 1;
 }
 .grip {
   width: 1.06em;
@@ -1125,50 +1146,107 @@ progress {
   margin-top: 1em;
   gap: 0.5em;
 }
-.library {
-  margin-top: 1.4em;
-  padding-top: 1em;
-  border-top: 1px solid var(--line, #2a3340);
+.picker h4 {
+  margin: 1.6vh 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
 }
-.library .row {
+.picker .presets {
+  margin: 1vh 0 1.4vh;
+}
+.picker .presets button {
+  height: auto;
+  min-height: 92px;
+  padding: 6px 4px 7px;
+  gap: 4px;
+  font-size: 0.78rem;
+}
+.picker .presets button b {
+  font-weight: 560;
+  line-height: 1.15;
+  text-align: center;
+}
+.picker .presets button i {
+  font-style: normal;
+  font-size: 0.6rem;
+  letter-spacing: 1px;
+  color: var(--mint);
+  opacity: 0.7;
+}
+.picker .thumb {
+  display: block;
+  border-radius: 6px;
+  background: #15191c;
+}
+.picker .thumb.none {
+  width: 76px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  opacity: 0.5;
+}
+.libraryHead {
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.2em;
+  gap: 6px;
+  margin-top: 1.4vh;
 }
-.library .segment {
+.libraryHead h4 {
+  margin: 0;
+}
+.chips {
   display: flex;
-  gap: 0.25em;
-  margin: 0.5em 0;
+  gap: 3px;
 }
-.library .segment button {
-  flex: 1;
-  padding: 0.35em 0.2em;
-  font-size: 0.8em;
+.chips button {
+  padding: 0.25em 0.55em;
+  font-size: 0.7rem;
+  border-radius: 99px;
 }
-.library .segment.small button {
-  font-size: 0.72em;
-}
-.library .segment button.on {
+.chips button.on {
   background: var(--mint);
   color: #0b1a14;
 }
-.library .moves {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.35em;
+.moveNote {
+  margin: 0 0 1.2vh;
 }
-.library .moves button {
-  display: flex;
+.multiNote {
+  margin: 1vh 0 0;
+  color: var(--mint);
+}
+.director .looks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 14px 0;
+}
+.director .looks button {
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.15em;
-  padding: 0.5em 0.6em;
-  font-size: 0.78em;
-  text-align: left;
+  gap: 4px;
+  padding: 14px;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
 }
-.library .moves i {
-  font-style: normal;
-  font-size: 0.7em;
-  letter-spacing: 1px;
-  opacity: 0.6;
+.director .looks button.on {
+  border-color: var(--mint);
+  color: var(--mint);
+  background: #1c2b27;
+}
+.director .looks span {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+.directorNotes {
+  margin: 0 0 14px;
+  padding-left: 1.2em;
+  color: var(--mint);
+  font-size: 0.85rem;
+}
+.director .row.end {
+  justify-content: flex-end;
+  gap: 8px;
 }

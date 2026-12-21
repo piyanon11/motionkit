@@ -10,7 +10,11 @@ import {
   PlayCircle,
   Save,
   Pencil,
+  Sparkles,
 } from "lucide-react";
+import { applyPlan, briefOf, localDirector } from "./director.ts";
+import { beats } from "./rhythm.ts";
+import type { MoveLook } from "./library.ts";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import { demo, importArt, type Assets } from "./assets.ts";
@@ -101,6 +105,7 @@ type Modal =
   | "mock"
   | "import"
   | "rename"
+  | "director"
   | "new"
   | "demo"
   | "split"
@@ -135,6 +140,14 @@ function Editor({ initial }: { initial: Session }) {
     current = useRef(film),
     action = useRef(true);
   const selected = p.layers.find((l) => l.id === id);
+  // Multi-selection: `picked` holds every selected layer while the primary
+  // (`id`) is one of them; any plain select() falls back to one layer.
+  const [picked, setPicked] = useState<string[]>([]);
+  const ids = picked.includes(id)
+    ? p.layers.filter((l) => picked.includes(l.id)).map((l) => l.id)
+    : selected
+      ? [id]
+      : [];
   function change(scene: Project) {
     const f = current.current;
     commit({
@@ -241,6 +254,13 @@ function Editor({ initial }: { initial: Session }) {
   }
   function update(patch: Partial<Layer>, key = id) {
     const v = current.current.scenes[current.current.index];
+    // Motion, blend and visibility edits apply to every selected layer.
+    const shared =
+      key === id &&
+      ids.length > 1 &&
+      Object.keys(patch).every((k) => ["motion", "blend", "hidden"].includes(k))
+        ? { ...patch }
+        : undefined;
     // A property with keyframes takes edits as a key at the playhead, as in AE.
     const target = v.layers.find((l) => l.id === key);
     if (target?.keys && !("keys" in patch)) {
@@ -265,7 +285,13 @@ function Editor({ initial }: { initial: Session }) {
     }
     change({
       ...v,
-      layers: v.layers.map((l) => (l.id === key ? { ...l, ...patch } : l)),
+      layers: v.layers.map((l) =>
+        l.id === key
+          ? { ...l, ...patch }
+          : shared && ids.includes(l.id)
+            ? { ...l, ...shared }
+            : l,
+      ),
     });
   }
   // Scene-edit detection: one layer per shot, playing back exactly as before.
@@ -305,23 +331,32 @@ function Editor({ initial }: { initial: Session }) {
     select(parts[0].id);
     tell(parts.length + " shots");
   }
-  function remove(key: string) {
-    const layers = p.layers.filter((l) => l.id !== key);
+  function remove(key: string | string[]) {
+    const gone = Array.isArray(key) ? key : [key];
+    const layers = p.layers.filter((l) => !gone.includes(l.id));
     change({ ...p, layers });
-    if (id === key) select(layers[0]?.id || "");
+    if (gone.includes(id)) select(layers[0]?.id || "");
+    setPicked([]);
   }
   function duplicate() {
     if (!selected) return;
-    const copy = {
-      ...selected,
-      id: crypto.randomUUID(),
-      x: selected.x + 30,
-      y: selected.y + 30,
-      name: selected.name + " copy",
-    };
-    const layers = p.layers.slice();
-    layers.splice(layers.indexOf(selected), 0, copy);
-    select(copy.id);
+    const copies = new Map<string, Layer>();
+    for (const l of p.layers)
+      if (ids.includes(l.id))
+        copies.set(l.id, {
+          ...l,
+          id: crypto.randomUUID(),
+          x: l.x + 30,
+          y: l.y + 30,
+          name: l.name + " copy",
+        });
+    const layers = p.layers.flatMap((l) => {
+      const c = copies.get(l.id);
+      return c ? [c, l] : [l];
+    });
+    const made = [...copies.values()];
+    select(copies.get(id)!.id);
+    setPicked(made.map((c) => c.id));
     change({ ...p, layers });
   }
   function replace(project: Project, t = 0, fresh = true) {
@@ -332,7 +367,22 @@ function Editor({ initial }: { initial: Session }) {
     setFocus(false);
     open("");
   }
-  const s: Studio = { p, id, select, assets: assets.current, change, update };
+  const s: Studio = {
+    p,
+    id,
+    ids,
+    select: (key) => {
+      select(key);
+      setPicked([key]);
+    },
+    pick: (keys, primary) => {
+      select(primary);
+      setPicked(keys);
+    },
+    assets: assets.current,
+    change,
+    update,
+  };
   useEffect(() => {
     if (!playing) return;
     const start = performance.now() - position * 1000;
@@ -384,8 +434,17 @@ function Editor({ initial }: { initial: Session }) {
       if (e.key === "Backspace" || e.key === "Delete") {
         if (selected) {
           e.preventDefault();
-          remove(id);
+          remove(ids);
         }
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && p.layers.length) {
+        e.preventDefault();
+        select(selected ? id : p.layers[0].id);
+        setPicked(p.layers.map((l) => l.id));
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d" && selected) {
+        e.preventDefault();
+        duplicate();
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -585,6 +644,32 @@ function Editor({ initial }: { initial: Session }) {
     seek(Math.min(time, p.duration - 0.1));
     show("Motion");
   }
+  // Motion Director in the editor: re-plans every scene of the film in place
+  // (one undo step). Runs on this machine; nothing is uploaded.
+  const [directing, setDirecting] = useState<{ look: MoveLook; notes: string[] } | null>(null);
+  async function redirect(look: MoveLook) {
+    const music = film.music,
+      audio = music && !music.muted ? assets.current[music.id]?.audio : undefined;
+    const length = total(film);
+    const cues = audio ? beats(audio, music!.offset ?? 0, length) : [];
+    const [w, h] = dimensions(p.ratio);
+    const brief = briefOf(
+      film,
+      look,
+      { w, h },
+      (id) => {
+        const im = assets.current[id]?.image;
+        return im ? [im.width, im.height] : undefined;
+      },
+      cues,
+      Math.floor(Math.random() * 1000),
+    );
+    const plan = await localDirector.plan(brief);
+    action.current = true;
+    commit(applyPlan(film, plan));
+    setDirecting({ look, notes: plan.notes });
+    seek(0);
+  }
   function previewAll() {
     if (film.music) unlock();
     seek(time);
@@ -642,6 +727,17 @@ function Editor({ initial }: { initial: Session }) {
         >
           <PlayCircle />
           <span>เล่นทุกฉาก · {total(film)}s</span>
+        </button>
+        <button
+          className="outline"
+          title="ให้ Motion Director จัดท่าเข้า จังหวะ และเวลาอ่านใหม่ทั้งงาน (ทำงานในเครื่อง)"
+          onClick={() => {
+            setDirecting(null);
+            open("director");
+          }}
+        >
+          <Sparkles />
+          <span>AI Director</span>
         </button>
         <button className="outline" aria-label="Import" onClick={add}>
           <Upload />
@@ -743,7 +839,7 @@ function Editor({ initial }: { initial: Session }) {
         </nav>
         <Inspector
           key={id}
-          size={(([w, h]) => ({ w, h }))(dimensions(p.ratio))}
+          count={ids.length}
           time={time}
           seek={(t) => {
             setMaster(false);
@@ -774,7 +870,7 @@ function Editor({ initial }: { initial: Session }) {
               : undefined
           }
           {...{ update, duplicate }}
-          remove={() => remove(id)}
+          remove={() => remove(ids)}
         />
       </div>
       <Timeline
@@ -960,6 +1056,52 @@ function Editor({ initial }: { initial: Session }) {
           >
             Continue
           </button>
+        </Dialog>
+      )}
+      {modal === "director" && (
+        <Dialog title="AI Director" close={close}>
+          <div className="director">
+            <p className="note">
+              เลือกแนว แล้ว Director จะจัดลำดับการเข้าของแต่ละชิ้น (พื้นหลัง → สินค้า → โลโก้ → พาดหัว → CTA)
+              เลือกท่าจาก Motion Library ตามบทบาท ตั้งจังหวะให้ตรงเพลง และเว้นเวลาให้อ่านข้อความทัน
+              ชิ้นที่ล็อกไว้ เลเยอร์ที่มี Keyframe และเลเยอร์ที่ไม่มีบทบาทจะไม่ถูกแตะ กดซ้ำเพื่อสุ่มชุดใหม่ หรือ Undo เพื่อย้อน
+              ทำงานในเครื่องนี้ทั้งหมด ไม่ส่งไฟล์ออกไปไหน
+            </p>
+            <div className="looks">
+              {(
+                [
+                  ["Impact", "แรง เร็ว ชัด"],
+                  ["Silk", "นุ่ม หรู ช้า"],
+                  ["Neon", "สนุก มีจังหวะ"],
+                ] as const
+              ).map(([look, hint]) => (
+                <button
+                  key={look}
+                  className={directing?.look === look ? "on" : ""}
+                  onClick={() => redirect(look)}
+                >
+                  <b>{look}</b>
+                  <span>{hint}</span>
+                </button>
+              ))}
+            </div>
+            {directing && (
+              <ul className="directorNotes">
+                {directing.notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+            )}
+            <div className="row end">
+              <button className="outline" onClick={previewAll}>
+                <PlayCircle />
+                ดูทั้งงาน
+              </button>
+              <button className="primary" onClick={close}>
+                เสร็จ
+              </button>
+            </div>
+          </div>
         </Dialog>
       )}
       {modal === "rename" && (
