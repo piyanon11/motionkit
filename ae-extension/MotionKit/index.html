@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { margin: 0; padding: 14px; font: 13px system-ui, sans-serif; color: #ddd; background: #232323; }
+      h1 { font-size: 14px; margin: 0 0 6px; }
+      p { color: #9a9a9a; line-height: 1.45; margin: 0 0 12px; }
+      button { width: 100%; padding: 9px; border: 0; border-radius: 6px; background: #7df7ca; color: #0b1d16; font-weight: 600; cursor: pointer; }
+      #status { margin-top: 10px; color: #9a9a9a; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>MotionKit</h1>
+    <p>Pick the ZIP (or unzipped folder) from Export → AE kit. The panel builds the comps with keyframes, masks, footage and music, then saves an .aep beside it.</p>
+    <button id="zip">Import AE kit (.zip)…</button>
+    <button id="folder" style="margin-top:8px;background:#3a3f44;color:#ddd">Import unzipped folder…</button>
+    <div id="status"></div>
+    <script>
+      // CEP exposes evalScript without CSInterface.js.
+      function run(fn) {
+        var status = document.getElementById("status");
+        status.textContent = "Working…";
+        window.__adobe_cep__.evalScript("MotionKit." + fn + "()", function (r) {
+          status.textContent = r && r !== "undefined" ? r : "";
+        });
+      }
+      document.getElementById("zip").onclick = function () { run("fromZip"); };
+      document.getElementById("folder").onclick = function () { run("fromFolder"); };
+    </script>
+  </body>
+</html>
