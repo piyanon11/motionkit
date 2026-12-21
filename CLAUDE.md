@@ -8,7 +8,7 @@
 
 **AI Artwork Decomposition รอบแรกสร้างแล้ว (18 ธ.ค. 2026)** รับ Key Visual ภาพเดียว แยกสินค้า โลโก้ ข้อความ CTA และ Clean Plate ด้วยตัววิเคราะห์ในเครื่อง (Computer Vision แบบกฎ ไม่ใช่โมเดล AI ที่ฝึกมา) มีหน้า AI Layer Review และ Motion แบบคง Layout เดิม ดูรายละเอียดในหัวข้อ "งานถัดไป" ยังไม่ได้เลือกผู้ให้บริการ AI อนุมัติงบ หรืออนุญาตให้อัปโหลดไฟล์ลูกค้าไปภายนอก เจ้าของงานต้องการเผยแพร่เป็น Web App บน GitHub (ยังไม่มี .git/remote ต้องถามชื่อ repository ก่อน push)
 
-**รอบ 21 ธ.ค. 2026 (ตามแผน "After Effects ที่ใช้ง่ายที่สุด" ข้อ 1–3)** เพิ่ม Keyframe/Easing/Mask/Blend แบบ AE, AE kit ที่สร้างคีย์จริงและบันทึก .aep ผ่าน ExtendScript + ปลั๊กอิน CEP ใน ae-extension/ (ยังไม่ได้ทดสอบใน After Effects จริง), Import ลึกขึ้น (PSD mask/clipping/blend/style/ข้อความ, AI แยกเลเยอร์จาก Acrobat Layers, แยกช็อตวิดีโอ) และ Motion Library 36 ท่าที่ Smart Auto Motion ใช้เลือกท่าเข้า ข้อ 4 เจ้าของงานเลือกให้ "ทำในเครื่องไปก่อน" (21 ธ.ค. 2026): สร้าง Motion Director แบบกฎใน src/director.ts พร้อมปุ่ม AI Director ใน Editor ยังไม่มี backend หรือโมเดลภายนอก ถ้าจะเสียบโมเดลภายหลังให้ implement type Director (รับ Brief ซึ่งไม่มีพิกเซลหรือชื่อไฟล์ คืน Plan) แล้วยังต้องขออนุมัติก่อนส่งข้อมูลออก
+**รอบ 21 ธ.ค. 2026 (ตามแผน "After Effects ที่ใช้ง่ายที่สุด" ข้อ 1–3)** เพิ่ม Keyframe/Easing/Mask/Blend แบบ AE, AE kit ที่สร้างคีย์จริงและบันทึก .aep ผ่าน ExtendScript + ปลั๊กอิน CEP ใน ae-extension/ (ยังไม่ได้ทดสอบใน After Effects จริง), Import ลึกขึ้น (PSD mask/clipping/blend/style/ข้อความ, AI แยกเลเยอร์จาก Acrobat Layers, แยกช็อตวิดีโอ) และ Motion Library 36 ท่าที่ Smart Auto Motion ใช้เลือกท่าเข้า ข้อ 4 เจ้าของงานเลือกให้ "ทำในเครื่องไปก่อน" (21 ธ.ค. 2026): สร้าง Motion Director แบบกฎใน src/director.ts พร้อมปุ่ม AI Director ใน Editor (ปุ่มใน Editor รวมกับ Smart Auto Motion แล้วตามที่เจ้าของงานเลือกชื่อนี้ 21 ธ.ค. 2026 มีสองโหมด สร้างจากไฟล์/จัด Motion งานนี้ใหม่) ยังไม่มี backend หรือโมเดลภายนอก ถ้าจะเสียบโมเดลภายหลังให้ implement type Director (รับ Brief ซึ่งไม่มีพิกเซลหรือชื่อไฟล์ คืน Plan) แล้วยังต้องขออนุมัติก่อนส่งข้อมูลออก
 
 **Repository** https://github.com/piyanon11/motionkit (Public) และ GitHub Pages https://piyanon11.github.io/motionkit/ deploy อัตโนมัติเมื่อ push main เครื่องนี้ push ไม่ได้ (ไม่มี credential และ git shim ติด Xcode license ใช้ /Library/Developer/CommandLineTools/usr/bin/git แทน) ที่ผ่านมาอัปโหลดผ่านหน้าเว็บ GitHub ใน Chrome ของผู้ใช้ ห้ามกรอก token/รหัสผ่านแทนผู้ใช้
 
@@ -31,7 +31,7 @@ npm run build
 npm run preview -- --host 127.0.0.1
 ```
 
-- ตรวจล่าสุดด้วย Node 24 ผ่าน 98/98 tests (21 ธ.ค. 2026) และ production build ผ่าน ยังมีคำเตือนเรื่องขนาด bundle และ directive ของ dependency
+- ตรวจล่าสุดด้วย Node 24 ผ่าน 105/105 tests (21 ธ.ค. 2026) และ production build ผ่าน ยังมีคำเตือนเรื่องขนาด bundle และ directive ของ dependency
 - [README.md](README.md) อธิบายการใช้งาน ส่วน [tests/](tests/) ใช้ Node test runner ทดสอบการคำนวณ ยังไม่มีชุดทดสอบเบราว์เซอร์ใน repository
 - [vite.config.ts](vite.config.ts) ใช้ relative base สำหรับ static hosting และ [.github/workflows/pages.yml](.github/workflows/pages.yml) มี workflow แบบสั่งรันเองสำหรับ GitHub Pages ยังไม่ยืนยันว่ามีเว็บออนไลน์ที่เผยแพร่แล้ว โฟลเดอร์ที่ตรวจไม่มี `.git` ห้ามสมมติว่ามี remote หรือประวัติสำหรับย้อนคืน
 - แอปเก็บงานล่าสุดเพียงหนึ่งโปรเจกต์ต่อ origin ใน IndexedDB ใช้โปรไฟล์เบราว์เซอร์แยกสำหรับ QA เพราะการสร้างงานใหม่และ Open sample จะแทนงานที่บันทึกไว้ Undo ใช้ได้เฉพาะเซสชันนั้น
@@ -51,7 +51,7 @@ npm run preview -- --host 127.0.0.1
 
 AE kit ส่งวิดีโอ เพลง Keyframe/Easing, Mask, Blend และการเปลี่ยนฉากเป็นของจริงใน AE แล้ว ข้อความยังเป็นภาพ (มีเลเยอร์ข้อความแก้ได้ซ่อนไว้) Text Motion แยกตัวอักษรเหลือเฟรมสุดท้าย ยังไม่ได้รันใน After Effects จริง และยังเปิด Project.json กลับเข้าเว็บไม่ได้
 
-**Plan B Media Library** มี Bravo BKK, Parc Paragon, The District Em, Exchange Tower, Twin Tube+ และ SO Bangkok ขนาดที่มากับแอปเป็นค่าร่างสำหรับจำลอง ต้องตรวจใบสเปกก่อนผลิตไฟล์ส่งขึ้นจอจริง ภาพสถานที่อ้างอิงจาก [รายการแหล่งภาพ](public/boards/SOURCES.md) ควรตรวจสิทธิ์ก่อนเผยแพร่ ป้ายหลายหน้าฉายงานเดียวกันแต่ละหน้า ยังไม่รองรับงานต่อเนื่องข้ามมุมหรือวัตถุบังด้านหน้า
+**Plan B Media Library** มีจอแนวนอน 16:9 และจอแนวตั้ง 9:16 (ภาพประกอบ SVG ที่วาดเอง ใช้เป็นค่าเริ่มต้นตามสัดส่วนงาน),  Bravo BKK, Parc Paragon, The District Em, Exchange Tower, Twin Tube+ และ SO Bangkok ขนาดที่มากับแอปเป็นค่าร่างสำหรับจำลอง ต้องตรวจใบสเปกก่อนผลิตไฟล์ส่งขึ้นจอจริง ภาพสถานที่อ้างอิงจาก [รายการแหล่งภาพ](public/boards/SOURCES.md) ควรตรวจสิทธิ์ก่อนเผยแพร่ ป้ายหลายหน้าฉายงานเดียวกันแต่ละหน้า ยังไม่รองรับงานต่อเนื่องข้ามมุมหรือวัตถุบังด้านหน้า
 
 ## แผนที่โค้ด
 
@@ -81,6 +81,7 @@ AE kit ส่งวิดีโอ เพลง Keyframe/Easing, Mask, Blend แ
 | [src/library.ts](src/library.ts), [src/motionPicker.tsx](src/motionPicker.tsx) | Motion Library 36 ท่า เป็นค่า Motion.kind ได้โดยตรง (sample ใน model.ts เรียก moveAt/shift), applyMove สำหรับเขียนเป็นคีย์, chooser และ direct ที่ compose เรียกหลังสร้างฉาก; MotionPicker คือกริด In/Loop/Out พร้อมพรีวิวเล่นวน |
 | [src/director.ts](src/director.ts) | Motion Director (ข้อ 4 แบบในเครื่อง): Brief (บทบาท ขนาด เวลา จำนวนตัวอักษร จังหวะเพลง ไม่มีพิกเซล) → Plan (Cue In/Loop/Out ต่อเลเยอร์) ผ่านสัญญา Director, planLocal ใช้กฎ ลำดับเข้า เวลาอ่าน snap จังหวะ กลุ่มขยับด้วยกัน, guessRole เดาบทบาทจากชื่อ/ข้อความ/ขนาด, applyPlan ยอมรับเฉพาะชื่อท่าที่มีจริง ใช้ทั้งใน compose (staged) และปุ่ม AI Director ใน Editor |
 | [src/clipOps.ts](src/clipOps.ts), [src/clipLane.tsx](src/clipLane.tsx), [src/motionTab.tsx](src/motionTab.tsx) | ก้อน Motion: place/edit/nudge/copy/rows (pure), ก้อนบนแถบเลเยอร์ใน Scene Timeline (ลากย้าย ยืด ปุ่มความแรง Alt-ลากทำซ้ำ รับการ์ดที่ลากมาวาง), แท็บ Motion ใน Inspector |
+| [src/transformBox.tsx](src/transformBox.tsx), [src/groups.ts](src/groups.ts) | กรอบ Transform บน Canvas (มุม = scale, กลางขอบ = skew, ปุ่ม = rotation, แกนหมุน = anchor โดยชดเชย x/y ให้ภาพไม่ขยับ) และกลุ่มเลเยอร์แบบ pure (group/ungroup/moveTo/moveInto/runs) |
 | [src/choreo.ts](src/choreo.ts) | Motion แบบคง Layout: reveal → detail → lockup, plan ตัดตามจังหวะเพลง, กติกาชิ้นที่ล็อก |
 
 ### ข้อตกลงข้อมูลที่ต้องรักษา
@@ -92,6 +93,7 @@ AE kit ส่งวิดีโอ เพลง Keyframe/Easing, Mask, Blend แ
 - รูปภาพเก็บเป็น Canvas ตอนใช้งานและ Blob ตอนบันทึก ฟังก์ชัน save เก็บเฉพาะ asset ที่งานอ้างถึง main.tsx ยังล้าง asset ที่หลุดจากงานและประวัติ หากเพิ่มต้นฉบับหรือ Mask ที่ต้องเปิดแก้ใหม่ ให้แก้ทั้ง save, load และการเก็บกวาดข้อมูล
 - Layer มีฟิลด์เสริม keys, mask, blend, group, origin (ข้อความ PSD) และ offset (วินาทีในวิดีโอต้นทาง) sample() ใช้ keys ก่อน preset เมื่อ property มีคีย์ การแก้ค่าของ property ที่มีคีย์ใน main.tsx update() จะกลายเป็นคีย์ที่หัวอ่าน
 - Layer.clips (Clip: id, phase, kind, start/duration นับจากต้นเลเยอร์, strength %, amount/ease/angle/period ของ preset) เป็นแหล่งจริงของ Motion เมื่อมีค่า sample() ใช้ clipsOf(l) ซึ่งแปลงจาก motion In/Loop/Out (fromMotion) เมื่อยังไม่มี clips งานเก่าจึงเล่นเหมือนเดิม ก้อนเป็น offset บวกกัน (shift) ท่าเข้าค้างท่าแรกก่อนเริ่ม ท่าออกค้างท่าสุดท้ายหลังจบ Light Sweep เป็นก้อน Loop ที่ไม่ขยับ transform วาดด้วย glint() ใน assets.ts และส่งออกด้วย aeSweeps ใน aescript.ts ตัวสร้างงาน (auto/choreo/direction) ยังเขียน motion แล้ว applyPlan ของ Director แปลงเป็น clips ถ้าแก้ motion ของเลเยอร์ที่มี clips แล้วจะไม่มีผล
+- เอฟเฟกต์รอบ 21 ธ.ค. (ข้อ 2): Wipe/Iris (In/Out, reveals() + masked() ใน assets.ts, AE Linear/Iris Wipe), Beat Hit (Loop, Clip.hits เป็นเวลาในเลเยอร์ เติมจาก beatGrid ใน clipOps.ts ที่ main.tsx ตั้งจากเพลง), Project.camera (Clip[] ชื่อใน cameraMoves, cameraAt/posed ใน model.ts, ความลึกจากลำดับเลเยอร์หรือ Layer.depth, AE kit bake กล้องเข้าคีย์เลเยอร์), Project.motionBlur (ค่าเริ่มต้นเปิด, draw() วาดหลายสำเนาในชัตเตอร์ 1/60 วินาที), Layer.skewX/skewY/anchor ผ่าน matrixOf() ที่ใช้ร่วมกันระหว่าง draw, hit และกรอบ Transform; Layer.group คือกลุ่ม (เลเยอร์ติดกันที่ชื่อกลุ่มเดียวกัน)
 - Motion.kind เป็นชื่อ preset หรือชื่อท่าใน library.ts ("Pop Overshoot" ฯลฯ ห้ามตั้งชื่อซ้ำ preset) ท่า Library คำนวณเป็น offset บนกรอบอ้างอิง 1920×1080 ใช้ amount เป็น Strength %
 - Multi-select อยู่ใน main.tsx (picked/ids, Studio.ids/pick) update() ใช้ motion/blend/hidden กับทุกเลเยอร์ที่เลือก
 - Layer.locked มาจากชิ้นที่ล็อกใน AI Layer Review; Director ไม่แตะเลเยอร์ที่ locked, มีคีย์ หรือซ่อน
