@@ -4,7 +4,7 @@ import {
   type ReactNode,
   type PointerEvent,
 } from "react";
-import { ChevronDown, RotateCcw, Trash2, Copy } from "lucide-react";
+import { ChevronDown, RotateCcw, Trash2, Copy, Scissors } from "lucide-react";
 import {
   amounts,
   choices,
@@ -224,8 +224,14 @@ function Glyph({ kind }: { kind: Kind }) {
   );
 }
 import { Typography, LayerStyles } from "./layerTools.tsx";
+import { MoveLibrary } from "./libraryPanel.tsx";
+import { KeyActions, KeyEase, KeyField, LayerSource, MaskTools } from "./keyTools.tsx";
 type Edit = {
+  size: { w: number; h: number };
+  shots?: () => void;
   l?: Layer;
+  time: number;
+  seek: (t: number) => void;
   fit: () => void;
   update: (patch: Partial<Layer>) => void;
   remove: () => void;
@@ -233,7 +239,11 @@ type Edit = {
   preview: (phase: Phase, duration: number) => void;
 };
 export function Inspector({
+  size,
+  shots,
   l,
+  time,
+  seek,
   fit,
   update,
   remove,
@@ -288,47 +298,35 @@ export function Inspector({
             value={l.name}
             onChange={(e) => update({ name: e.target.value })}
           />
-          <Field
-            name="X"
-            unit="px"
-            min={-3000}
-            max={3000}
-            value={l.x}
-            change={(x) => update({ x })}
-          />
-          <Field
-            name="Y"
-            unit="px"
-            min={-3000}
-            max={3000}
-            value={l.y}
-            change={(y) => update({ y })}
-          />
-          <Field
-            name="Scale"
-            unit="%"
-            min={0.1}
-            step={0.1}
-            max={Math.max(500, l.scale)}
-            value={l.scale}
-            change={(scale) => update({ scale })}
-          />
-          <Field
-            name="Rotation"
-            unit="°"
-            min={-360}
-            max={360}
-            value={l.rotation}
-            change={(rotation) => update({ rotation })}
-          />
-          <Field
-            name="Opacity"
-            unit="%"
-            min={0}
-            max={100}
-            value={l.opacity}
-            change={(opacity) => update({ opacity })}
-          />
+          {(
+            [
+              ["x", "X", "px", -3000, 3000, 1],
+              ["y", "Y", "px", -3000, 3000, 1],
+              ["scale", "Scale", "%", 0.1, 500, 0.1],
+              ["rotation", "Rotation", "°", -360, 360, 1],
+              ["opacity", "Opacity", "%", 0, 100, 1],
+            ] as const
+          ).map(([prop, name, unit, min, max, step]) => (
+            <KeyField
+              key={prop}
+              {...{ l, time, update, seek, prop, name, unit, min, max, step }}
+            />
+          ))}
+          <KeyEase {...{ l, time, update, seek }} />
+          <KeyActions l={l} update={update} />
+          <MaskTools l={l} update={update} />
+          <LayerSource l={l} update={update} />
+          {shots && (
+            <div className="row actions">
+              <button
+                onClick={shots}
+                title="หาจุดตัดต่อในวิดีโอ แล้วแยกเป็นเลเยอร์ละช็อต (เหมือน Scene Edit Detection ใน AE)"
+              >
+                <Scissors />
+                แยกช็อตวิดีโอ
+              </button>
+            </div>
+          )}
           <div className="row actions">
             <button onClick={duplicate}>
               <Copy />
@@ -419,6 +417,7 @@ export function Inspector({
               </div>
             </div>
           )}
+          <MoveLibrary l={l} size={size} update={update} seek={seek} />
         </section>
       )}
     </aside>

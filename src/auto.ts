@@ -1,4 +1,5 @@
 import { artDirection, paletteHue, type Look, type Shot } from "./direction.ts";
+import { direct } from "./library.ts";
 import { textLayer } from "./story.ts";
 import { fitText } from "./paint.ts";
 import {
@@ -128,7 +129,7 @@ export function compose(
   if (source.book) {
     const cues =
       audio && options.sync ? beats(audio, offset, options.seconds) : [];
-    const scenes = choreograph(source.book, options, cues);
+    const scenes = staged(choreograph(source.book, options, cues), options);
     return {
       project: {
         ...filmOf(scenes[0]),
@@ -468,14 +469,20 @@ export function compose(
     }
     scenes.push(p);
   }
+  const directed = staged(scenes, options);
   return {
     project: {
-      ...filmOf(scenes[0]),
-      scenes,
+      ...filmOf(directed[0]),
+      scenes: directed,
       boardId: options.boardId,
       loopBack: options.loop,
     },
     assets,
     cues: cues.length,
   };
+}
+/** Motion Director: library moves instead of preset entrances (see library.ts). */
+function staged(scenes: Project[], options: Smart) {
+  const [w, h] = dimensions(options.ratio);
+  return direct(scenes, options.look, { w, h });
 }

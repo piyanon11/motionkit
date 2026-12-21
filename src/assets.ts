@@ -7,8 +7,8 @@ import {
   type Project,
   type Layer,
 } from "./model.ts";
-import type { Layer as PSDLayer } from "ag-psd";
 import { illustrator, movieAsset, type Movie } from "./media.ts";
+import { psdLayers } from "./psd.ts";
 export type Asset = {
   file?: Blob;
   audio?: AudioBuffer;
@@ -117,6 +117,7 @@ export function draw(
     ctx.rotate((v.rotation * Math.PI) / 180);
     ctx.scale(v.scale / 100, v.scale / 100);
     ctx.globalAlpha = v.opacity / 100;
+    if (l.blend && l.blend !== "normal") ctx.globalCompositeOperation = l.blend;
     ctx.drawImage(im, -im.width / 2, -im.height / 2);
     ctx.restore();
   }
@@ -152,6 +153,7 @@ export async function importArt(files: File[], p: Project) {
     assets: Assets = {},
     layers: Layer[] = [];
   let simplified = false;
+  const lost = new Set<string>();
   function add(
     image: HTMLCanvasElement,
     name: string,
@@ -160,7 +162,7 @@ export async function importArt(files: File[], p: Project) {
     y = h / 2,
     hidden = false,
     opacity = 1,
-  ) {
+  ): Layer {
     const id = crypto.randomUUID();
     assets[id] = asset(image);
     layers.push({
@@ -177,6 +179,7 @@ export async function importArt(files: File[], p: Project) {
       sourceRatio: p.ratio,
       opacity: opacity * 100,
     });
+    return layers.at(-1)!;
   }
   for (const file of files) {
     if (file.size > 200e6) throw Error("Phase 1 supports files up to 200 MB.");
@@ -187,8 +190,18 @@ export async function importArt(files: File[], p: Project) {
       assets[l.asset] = a;
       l.end = Math.min(p.duration, Math.max(0.1, a.movie!.duration));
     } else if (/\.(ai|pdf)$/i.test(file.name)) {
-      const image = await illustrator(file);
-      add(image, file.name, Math.min(w / image.width, h / image.height));
+      const { page, sheets } = await illustrator(file);
+      const k = Math.min(w / page.width, h / page.height);
+      if (!sheets.length) add(page, file.name, k);
+      for (const s of sheets)
+        add(
+          s.canvas,
+          s.name,
+          k,
+          w / 2 + (s.left + (s.canvas.width - page.width) / 2) * k,
+          h / 2 + (s.top + (s.canvas.height - page.height) / 2) * k,
+          s.hidden,
+        ).group = file.name;
     } else if (/\.(png|jpe?g|webp|avif)$/i.test(file.name)) {
       const url = URL.createObjectURL(file);
       try {
@@ -211,35 +224,14 @@ export async function importArt(files: File[], p: Project) {
         totalMemoryLimit: 384 * 1024 * 1024,
       });
       const k = Math.min(w / doc.width, h / doc.height),
-        before = layers.length;
-      function walk(items: PSDLayer[], prefix = "", hide = false, opacity = 1) {
-        for (const l of items.slice().reverse()) {
-          const name = prefix + (l.name || "Layer"),
-            hidden = hide || !!l.hidden,
-            alpha = opacity * (l.opacity ?? 1);
-          if (
-            l.mask ||
-            l.effects ||
-            l.clipping ||
-            l.adjustment ||
-            l.vectorMask ||
-            (l.blendMode && !["normal", "pass through"].includes(l.blendMode))
-          )
-            simplified = true;
-          if (l.children) walk(l.children, name + " / ", hidden, alpha);
-          else if (l.canvas && l.canvas.width && l.canvas.height)
-            add(
-              l.canvas,
-              name,
-              k,
-              w / 2 + ((l.left ?? 0) + (l.canvas.width - doc.width) / 2) * k,
-              h / 2 + ((l.top ?? 0) + (l.canvas.height - doc.height) / 2) * k,
-              hidden,
-              alpha,
-            );
-        }
+        before = layers.length,
+        report = { lost: new Set<string>() };
+      psdLayers(doc, k, w, h, (image, name, x, y, hidden, opacity) =>
+        add(image, name, k, x, y, hidden, opacity), report);
+      if (report.lost.size) {
+        simplified = true;
+        for (const n of report.lost) lost.add(n);
       }
-      walk(doc.children ?? []);
       if (layers.length === before) {
         const flat = readPsd(data, {
           skipLayerImageData: true,
@@ -253,7 +245,7 @@ export async function importArt(files: File[], p: Project) {
         "ไม่รองรับไฟล์นี้ โปรดใช้ PNG, JPEG, WebP, AI แบบ PDF, PSD, MP4 หรือ MOV",
       );
   }
-  return { assets, layers, simplified };
+  return { assets, layers, simplified, lost: [...lost] };
 }
 // Both export and full playback use the same overlap clock. Layers retain local scene times.
 const buffers = new WeakMap<
