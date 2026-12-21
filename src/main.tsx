@@ -743,7 +743,7 @@ function Editor({ initial }: { initial: Session }) {
         <div className="brand">
           <img src="./mark.svg" alt="" />
           <span>
-            ใครๆก็ทำ <b>Motion</b> ได้
+            MOTION<b>KIT</b>
           </span>
         </div>
         <button className="project" onClick={() => setMenu(!menu)}>
@@ -1210,7 +1210,7 @@ function Editor({ initial }: { initial: Session }) {
 }
 const root = createRoot(document.getElementById("root")!);
 async function init() {
-  root.render(<div className="shade busy">ใครๆก็ทำ Motion ได้</div>);
+  root.render(<div className="shade busy">MOTIONKIT</div>);
   await loadFonts();
   const session = (await load().catch(() => undefined)) ?? (await sampleFilm());
   root.render(<Editor initial={session} />);

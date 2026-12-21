@@ -1610,3 +1610,89 @@ progress {
   margin: 0.4em 0 0.2em;
   font-size: 0.95em;
 }
+.brand span {
+  letter-spacing: 0.02em;
+  font-weight: 800;
+}
+.brand span b {
+  color: var(--mint);
+  font-weight: 800;
+}
+
+.pathBox .route {
+  fill: none;
+  stroke: #ff5fa2;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 2px;
+  stroke-dasharray: 7 4;
+}
+.pathBox .route.hit {
+  stroke: transparent;
+  stroke-width: 22px;
+  stroke-dasharray: none;
+  pointer-events: stroke;
+  cursor: copy;
+}
+.pathBox .arm {
+  stroke: #ff5fa2aa;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1px;
+}
+.pathBox .bend {
+  fill: #ff5fa2;
+  stroke: #fff;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.2px;
+  pointer-events: all;
+  cursor: grab;
+}
+.pathBox .node {
+  fill: #fff;
+  stroke: #ff5fa2;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.6px;
+  pointer-events: all;
+  cursor: move;
+}
+.pathBox .node.first {
+  fill: #7ff2c4;
+}
+.pathBox .node.last {
+  fill: #ff5fa2;
+}
+.pathBox .now {
+  fill: #ffffffcc;
+  stroke: #ff5fa2;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.2px;
+}
+.pathTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+.pathTools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 5px 9px;
+  border: 1px solid #353c41;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: #d7dee2;
+}
+.pathTools button svg {
+  width: 14px;
+  height: 14px;
+}
+.pathTools button:hover {
+  background: #23292d;
+}
+.pathTools label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: 0.8rem;
+  color: #c6ced2;
+}

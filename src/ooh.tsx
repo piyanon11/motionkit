@@ -435,7 +435,7 @@ function usePhoto(b: Board) {
     ? photo?.file === b.photo
       ? photo.url
       : undefined
-    : import.meta.env.BASE_URL + (b.src ?? "boards/" + b.id + ".jpg");
+    : import.meta.env.BASE_URL + "boards/" + b.id + ".jpg";
 }
 function Thumb({ board }: { board: Board }) {
   return <img alt="" src={usePhoto(board)} />;
@@ -460,7 +460,7 @@ export function Mock({
   const [w, h] = dimensions(film.scenes[0].ratio);
   const { boards, saved, write, error } = useLibrary();
   const [id, choose] = useState(
-    film.boardId ?? (w < h ? "screen-916" : w / h > 2.3 ? "81" : "screen-169"),
+    film.boardId ?? defaults[w < h ? 2 : w / h > 2.3 ? 0 : 1].id,
   );
   const [draft, set] = useState<Board>(),
     [face, side] = useState(0),
@@ -833,8 +833,7 @@ export function Mock({
                   {board.customSize
                     ? "ขนาดที่บันทึกเอง"
                     : "ขนาดร่าง โปรดตรวจสเปกจริง"}{" "}
-                  {!board.photo && board.src && "ภาพประกอบจำลอง ไม่ใช่สถานที่จริง"}
-                  {!board.photo && !board.src && (
+                  {!board.photo && (
                     <a
                       href="https://www.planbmedia.co.th/ooh/digital/"
                       target="_blank"

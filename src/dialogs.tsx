@@ -76,7 +76,7 @@ export function Exporter({
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
       link.download =
-        (s.p.name || "ใครๆก็ทำ Motion ได้") +
+        (s.p.name || "MOTIONKIT") +
         "." +
         (ae ? "zip" : format.toLowerCase());
       link.click();
