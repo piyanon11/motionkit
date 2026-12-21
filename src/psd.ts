@@ -152,7 +152,9 @@ export function psdLayers(doc: Psd, k: number, w: number, h: number, add: Add, r
   function walk(items: PSDLayer[], prefix: string, hide: boolean, opacity: number, group?: string) {
     let base: Placed | undefined;
     // ag-psd lists children bottom-up; clipped layers sit above their base.
-    const made: [PSDLayer, Placed, string, boolean, number][] = [];
+    // Groups stay in the list and are expanded in the second pass, so a
+    // group sits between its siblings exactly where Photoshop stacks it.
+    const made: ([PSDLayer, Placed, string, boolean, number] | [PSDLayer, null, string, boolean, number])[] = [];
     for (const l of items) {
       const name = prefix + (l.name || "Layer"),
         hidden = hide || !!l.hidden,
@@ -162,7 +164,7 @@ export function psdLayers(doc: Psd, k: number, w: number, h: number, add: Add, r
       if (l.children) {
         if (l.blendMode && !["normal", "pass through"].includes(l.blendMode))
           report.lost.add("Group blend modes");
-        walk(l.children, name + " / ", hidden, alpha, group ?? l.name ?? "Group");
+        made.push([l, null, name, hidden, alpha]);
         base = undefined;
         continue;
       }
@@ -174,6 +176,10 @@ export function psdLayers(doc: Psd, k: number, w: number, h: number, add: Add, r
     }
     // Front-first order for the editor: walk the stack from the top.
     for (const [l, p, name, hidden, alpha] of made.reverse()) {
+      if (!p) {
+        walk(l.children!, name + " / ", hidden, alpha, group ?? l.name ?? "Group");
+        continue;
+      }
       const layer = add(
         p.canvas,
         l.text?.text ? l.text.text.replace(/\s+/g, " ").slice(0, 40) : name,

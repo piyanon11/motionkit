@@ -157,6 +157,7 @@ export function choreograph(
           ? Math.max(1, Math.min(1.3, fit))
           : Math.max(1.15, Math.min(hero.locked ? fit * 0.92 : 1.85, fit * 1.3));
       const h1 = layer(hero.asset, hero.role + " · " + hero.name, W / 2, H / 2, h0.scale * zoom, end, 0);
+      if (hero.locked) h1.locked = true;
       // Move toward centre but never more than the zoom allows.
       h1.x = W / 2 + (h0.x - W / 2) * (shot === "reveal" ? 0.45 : 0.2);
       h1.y = H / 2 + (h0.y - H / 2) * (shot === "reveal" ? 0.45 : 0.2);
@@ -207,6 +208,7 @@ export function choreograph(
       Object.assign(l, at(piece.box));
       const lift = Math.round(small * (look === "Silk" ? 0.025 : 0.04));
       if (piece.locked) {
+        l.locked = true;
         l.start = round(enter + 0.2);
         l.motion.In = { ...preset("In", "Fade"), duration: 0.5 };
         return l;

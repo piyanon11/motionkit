@@ -1,5 +1,6 @@
 import type { Caption, Styles, Transition } from "./story.ts";
 import { fit, keyTimes, props, valueAt, type Keys } from "./keys.ts";
+import { byName, moveAt, shift } from "./library.ts";
 // A static mask in the layer's own pixels, as fractions of its image (AE: one
 // mask on the layer, Add or Subtract, with feather in pixels).
 export type Mask = {
@@ -36,7 +37,9 @@ export const choices = {
   Out: ["None", "Fade", "Slide", "Pop", "Zoom", "Turn"],
 } as const;
 export type Phase = keyof typeof choices;
-export type Kind = (typeof choices)[Phase][number];
+export type PresetKind = (typeof choices)[Phase][number];
+/** A built-in preset, or the name of a Motion Library move (library.ts). */
+export type Kind = PresetKind | (string & {});
 export const easing = ["Linear", "Ease In", "Ease Out", "Ease In Out"] as const;
 export type Motion = {
   kind: Kind;
@@ -73,6 +76,8 @@ export type Layer = Transform & {
   group?: string;
   /** Text of a Photoshop type layer kept as pixels, for editing or AE text. */
   origin?: { text: string; font: string; size: number; color: string; align: "left" | "center" | "right" };
+  /** Brand-protected piece (AI Layer Review): directors leave its motion alone. */
+  locked?: boolean;
   /** Seconds into a video source where this layer starts playing. */
   offset?: number;
 };
@@ -111,7 +116,10 @@ export type Project = {
 export const clamp = (v: number, min: number, max: number) =>
   Math.max(min, Math.min(max, v));
 export const round = (v: number) => Math.round(v * 1000) / 1000;
-export const amounts: Record<Kind, [string, string, number, number, number]> = {
+const strength: [string, string, number, number, number] = ["Strength", "%", 10, 200, 100];
+export const amountOf = (kind: Kind) =>
+  (amounts as Record<string, [string, string, number, number, number]>)[kind] ?? strength;
+export const amounts: Record<PresetKind, [string, string, number, number, number]> = {
   None: ["", "", 0, 1, 0],
   Pull: ["Start scale", "%", 100, 200, 125],
   Rush: ["Start scale", "%", 30, 240, 150],
@@ -129,10 +137,24 @@ export const amounts: Record<Kind, [string, string, number, number, number]> = {
   Turn: ["Angle", "°", -360, 360, 90],
 };
 export function preset(phase: Phase, kind: Kind): Motion {
+  const move = byName(kind);
+  if (move)
+    return {
+      kind,
+      duration:
+        phase === "Loop"
+          ? move.duration
+            ? Math.max(2, Math.round((move.duration + 1) * 10) / 10)
+            : 2
+          : move.duration,
+      amount: 100,
+      ease: "Linear",
+      angle: 0,
+    };
   return {
     kind,
     duration: phase === "Loop" ? (kind === "Shake" ? 0.4 : 2) : 0.7,
-    amount: amounts[kind][4],
+    amount: amountOf(kind)[4],
     ease:
       kind === "Spin"
         ? "Linear"
@@ -293,6 +315,20 @@ export function sample(l: Layer, time: number): Transform {
       if (k?.length) v[p] = valueAt(k, t);
     }
   const { In: i, Loop: m, Out: o } = l.motion;
+  // Library moves: entrance from the start, exit into the end, emphasis
+  // across the layer or repeating once per Loop duration.
+  const li = byName(i.kind),
+    lo = byName(o.kind),
+    lm = byName(m.kind);
+  if (lm) {
+    const length = lm.duration ? Math.min(lm.duration, m.duration) : len;
+    shift(v, moveAt(lm, lm.duration ? Math.max(t, 0) % Math.max(m.duration, 0.1) : t, length), m.amount / 100);
+  }
+  if (li) shift(v, moveAt(li, t, Math.min(i.duration, len)), i.amount / 100);
+  if (lo) {
+    const length = Math.min(o.duration, len);
+    shift(v, moveAt(lo, t - (len - length), length), o.amount / 100);
+  }
   envelope(v, i, ease(clamp(t / Math.min(i.duration, len), 0, 1), i.ease));
   envelope(
     v,

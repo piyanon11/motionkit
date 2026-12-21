@@ -1,0 +1,275 @@
+// Motion Director: decides who enters when, with which move, how long text
+// stays readable, and where the music cuts land. The Brief carries no pixels
+// or file names — only roles, sizes, timings and text lengths — so a model
+// running elsewhere can replace `localDirector` later through the same
+// contract without the artwork leaving the machine.
+import { byName, chooser, roleOf, type MoveLook, type MoveRole } from "./library.ts";
+import { choices, preset, round, type Layer, type Phase, type Project } from "./model.ts";
+import { schedule, type Film } from "./story.ts";
+
+export type Cast = {
+  id: string;
+  role: MoveRole;
+  /** Words on the layer, when known (typed text or a Photoshop type layer). */
+  chars: number;
+  /** Share of the frame the layer covers, 0..1. */
+  area: number;
+  start: number;
+  end: number;
+  locked: boolean;
+  keyed: boolean;
+  /** Layers sharing a group (e.g. a Photoshop folder) move as one piece. */
+  group?: string;
+};
+export type Shot = {
+  start: number; // film time
+  duration: number;
+  /** The next shot arrives on a hard cut (exits are worth animating). */
+  cut: boolean;
+  last: boolean;
+  cast: Cast[];
+};
+export type Brief = {
+  look: MoveLook;
+  ratio: string;
+  /** Musical onsets in film time (may be empty). */
+  beats: number[];
+  shots: Shot[];
+  seed: number;
+};
+export type Step = { kind: string; duration: number; amount?: number };
+export type Cue = { id: string; start: number; In: Step; Loop: Step; Out: Step };
+export type Plan = { by: string; shots: Cue[][]; notes: string[] };
+export type Director = {
+  name: string;
+  plan: (brief: Brief, signal?: AbortSignal) => Promise<Plan>;
+};
+
+const order: Record<MoveRole, number> = {
+  Background: 0,
+  Artwork: 1,
+  Product: 1,
+  Logo: 2,
+  Headline: 3,
+  CTA: 4,
+};
+const none: Step = { kind: "None", duration: 0.7 };
+const textual = (r: MoveRole) => r === "Headline" || r === "CTA";
+/** Seconds a viewer needs to read `chars` characters on a billboard. */
+export const readTime = (chars: number) =>
+  Math.min(4, Math.max(1.2, 0.6 + chars / 14));
+
+export function planLocal(brief: Brief): Plan {
+  const tempo = brief.beats.length
+    ? brief.beats.length / Math.max(1, brief.shots.reduce((s, x) => s + x.duration, 0))
+    : 0;
+  const base = brief.look === "Silk" ? 1.2 : brief.look === "Neon" ? 2.5 : 2.6;
+  const want = base + (tempo > 2 ? 0.4 : tempo && tempo < 0.8 ? -0.4 : 0);
+  const pick = chooser(brief.look, brief.seed, want);
+  const notes: string[] = [];
+  let snapped = 0,
+    short = 0;
+  const slow = brief.look === "Silk" ? 1.2 : 1;
+  const shots = brief.shots.map((shot) => {
+    const step = Math.min(0.4, Math.max(0.12, shot.duration * 0.07));
+    const free = shot.cast.filter((c) => !c.locked && !c.keyed);
+    // One leader per group (largest piece); followers copy its cue.
+    const leaders = new Map<string, Cast>();
+    for (const c of free)
+      if (c.group && c.role !== "Background" && (!leaders.has(c.group) || leaders.get(c.group)!.area < c.area))
+        leaders.set(c.group, c);
+    const cast = free
+      .filter((c) => !c.group || c.role === "Background" || leaders.get(c.group) === c)
+      .sort((a, b) => order[a.role] - order[b.role] || b.area - a.area);
+    const used: string[] = [];
+    let rank = -1,
+      lastOrder = -1,
+      at = 0;
+    const cues = cast.map((c): Cue => {
+      if (order[c.role] !== lastOrder) {
+        rank++;
+        lastOrder = order[c.role];
+        at = c.role === "Background" ? 0 : Math.max(0, rank - 1) * step + (rank ? 0.05 : 0);
+      }
+      let start = c.start;
+      // Only re-time layers that open the shot; hand-placed ones keep their time.
+      if (c.start < 0.35 && c.role !== "Background") {
+        start = at;
+        const beat = brief.beats.find(
+          (b) => Math.abs(b - (shot.start + at)) < 0.18 && b >= shot.start,
+        );
+        if (beat !== undefined) {
+          start = round(beat - shot.start);
+          snapped++;
+        }
+        start = round(Math.min(start, Math.max(0, c.end - 1)));
+      }
+      const hold = c.end - start;
+      if (c.role === "Background")
+        return {
+          id: c.id,
+          start: c.start,
+          In: none,
+          Loop:
+            shot.duration > 4 && brief.look !== "Neon"
+              ? { kind: "Ken Burns", duration: 2 }
+              : none,
+          Out: none,
+        };
+      const move = pick("Entrance", c.role, used);
+      if (move) used.push(move.name);
+      let inDur = move ? Math.min(move.duration * slow, hold * 0.4) : 0.7;
+      // Text must stay still long enough to read after it lands.
+      if (textual(c.role)) {
+        const need = readTime(c.chars);
+        if (hold - inDur < need) {
+          const early = Math.min(start, need - (hold - inDur));
+          start = round(start - early);
+          inDur = Math.max(0.25, Math.min(inDur, c.end - start - need));
+          if (c.end - start - inDur < need - 0.05) short++;
+        }
+      }
+      const rest = c.end - start - inDur;
+      let loop = none;
+      if (c.role === "Product" && c.area > 0.06 && rest > 2.5) {
+        const e = pick("Emphasis", "Product", used);
+        if (e && !e.duration) loop = { kind: e.name, duration: 2 };
+      } else if ((c.role === "CTA" || c.role === "Logo") && rest > 1.6) {
+        const e = pick("Emphasis", c.role, used);
+        if (e) loop = { kind: e.name, duration: e.duration ? Math.max(2, round(e.duration + 1)) : 2 };
+      }
+      let out = none;
+      if (shot.cut && !shot.last && textual(c.role) && rest > 1.2) {
+        const e = pick("Exit", c.role);
+        if (e) out = { kind: e.name, duration: Math.min(e.duration, 0.5) };
+      }
+      return {
+        id: c.id,
+        start,
+        In: move ? { kind: move.name, duration: round(inDur) } : none,
+        Loop: loop,
+        Out: out,
+      };
+    });
+    for (const c of free) {
+      const lead = c.group && leaders.get(c.group);
+      if (lead && lead !== c && c.role !== "Background") {
+        const cue = cues.find((x) => x.id === lead.id)!;
+        cues.push({ ...cue, id: c.id });
+      }
+    }
+    return cues;
+  });
+  if (snapped) notes.push(`ตั้งจังหวะเข้าตรงกับเพลง ${snapped} จุด`);
+  if (short)
+    notes.push(`มีข้อความ ${short} ชิ้นที่อยู่บนจอสั้นกว่าเวลาอ่าน ลองยืดฉากหรือตัดคำให้สั้นลง`);
+  notes.push(
+    `แนว ${brief.look}: ${shots.reduce((n, s) => n + s.length, 0)} เลเยอร์ใน ${shots.length} ฉาก`,
+  );
+  return { by: "Local director", shots, notes };
+}
+
+export const localDirector: Director = {
+  name: "Local director",
+  plan: async (brief, signal) => {
+    if (signal?.aborted) throw signal.reason;
+    return planLocal(brief);
+  },
+};
+
+const hints: [RegExp, MoveRole][] = [
+  [/\b(bg|back ?ground|backdrop|plate)\b|พื้นหลัง|ฉากหลัง/i, "Background"],
+  [/logo|brand|โลโก้/i, "Logo"],
+  [/\b(cta|button|btn|buy|shop|order|call)\b|ปุ่ม|สั่งซื้อ|ซื้อเลย/i, "CTA"],
+  [/head|title|sale|promo|price|text|copy|พาดหัว|หัวข้อ|ข้อความ|ราคา|ลด/i, "Headline"],
+  [/product|pack|can|bottle|item|สินค้า|แพ็ก/i, "Product"],
+];
+/** Role for a layer: the "Role · name" prefix, else a guess from its name, text and size. */
+export function guessRole(l: Layer, area: number): MoveRole | undefined {
+  const named = roleOf(l);
+  if (named) return named;
+  if (area >= 0.8) return "Background";
+  const text = l.text?.value ?? l.origin?.text;
+  const leaf = l.name.split(" / ").at(-1) ?? l.name;
+  if (text) return hints[2][0].test(leaf + " " + text) ? "CTA" : "Headline";
+  for (const [re, role] of hints) if (re.test(leaf) || re.test(l.name)) return role;
+  return area > 0.002 ? "Artwork" : undefined;
+}
+/** Summarise a film for a director. `size` gives an asset's pixel size. */
+export function briefOf(
+  film: Pick<Film, "scenes">,
+  look: MoveLook,
+  frame: { w: number; h: number },
+  size: (asset: string) => [number, number] | undefined,
+  beats: number[] = [],
+  seed = 0,
+): Brief {
+  const timeline = schedule(film.scenes);
+  return {
+    look,
+    ratio: film.scenes[0]?.ratio ?? "16:9",
+    beats,
+    seed,
+    shots: timeline.map(({ start, scene }, i) => ({
+      start,
+      duration: scene.duration,
+      cut: (film.scenes[i + 1]?.transition?.kind ?? "") === "Cut",
+      last: i === timeline.length - 1,
+      cast: scene.layers.flatMap((l): Cast[] => {
+        if (l.hidden) return [];
+        const [w, h] = size(l.asset) ?? [0, 0];
+        const area = Math.min(1, (w * h * (l.scale / 100) ** 2) / (frame.w * frame.h));
+        const role = guessRole(l, area);
+        if (!role) return [];
+        const text = l.text?.value ?? l.origin?.text ?? "";
+        return [
+          {
+            id: l.id,
+            role,
+            chars: text.replace(/\s+/g, "").length || (textual(role) ? 12 : 0),
+            area,
+            start: l.start,
+            end: l.end,
+            locked: !!l.locked,
+            group: l.group,
+            keyed: !!l.keys && Object.keys(l.keys).length > 0,
+          },
+        ];
+      }),
+    })),
+  };
+}
+
+/** A plan from any director may only name presets or library moves. */
+const valid = (phase: Phase, kind: string) =>
+  (choices[phase] as readonly string[]).includes(kind) || !!byName(kind);
+function motionOf(phase: Phase, s: Step, was: Layer["motion"][Phase]) {
+  if (!valid(phase, s.kind)) return was;
+  const m = preset(phase, s.kind);
+  return { ...m, duration: s.duration || m.duration, amount: s.amount ?? m.amount };
+}
+/** Write a plan into the scenes; layers it does not mention stay as they are. */
+export function applyPlan<T extends { scenes: Project[] }>(film: T, plan: Plan): T {
+  return {
+    ...film,
+    scenes: film.scenes.map((scene, i) => {
+      const cues = new Map((plan.shots[i] ?? []).map((c) => [c.id, c]));
+      return {
+        ...scene,
+        layers: scene.layers.map((l): Layer => {
+          const c = cues.get(l.id);
+          if (!c) return l;
+          return {
+            ...l,
+            start: Math.max(0, Math.min(c.start, l.end - 0.1)),
+            motion: {
+              In: motionOf("In", c.In, l.motion.In),
+              Loop: motionOf("Loop", c.Loop, l.motion.Loop),
+              Out: motionOf("Out", c.Out, l.motion.Out),
+            },
+          };
+        }),
+      };
+    }),
+  };
+}

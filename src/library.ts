@@ -2,7 +2,7 @@
 // needs (what it is for, how energetic, which look). Applying a move writes
 // real keyframes, so the result stays editable and exports to After Effects
 // key for key. Pure: no DOM, testable in Node.
-import { curves, type Curve, type Key, type Keys, type Prop } from "./keys.ts";
+import { curves, valueAt, type Curve, type Key, type Keys, type Prop } from "./keys.ts";
 import type { Layer, Project } from "./model.ts";
 
 export type Category = "Entrance" | "Emphasis" | "Exit";
@@ -60,7 +60,7 @@ export const library: Move[] = [
     note: "เหวี่ยงเข้าพร้อมเอียงแล้วตั้งตรง",
     build: ({ r, u }) => ({ opacity: show(0.3), rotation: [[0, r.rotation - 12, OVER], [0.9, r.rotation]],
       y: [[0, r.y - 0.05 * u, OUT], [0.9, r.y]] }) },
-  { name: "Pop", category: "Entrance", energy: 3, looks: ["Impact", "Neon"], duration: 0.45,
+  { name: "Pop Overshoot", category: "Entrance", energy: 3, looks: ["Impact", "Neon"], duration: 0.45,
     note: "เด้งจากศูนย์ เกินนิดแล้วเข้าที่",
     build: ({ r }) => ({ opacity: show(0.12, LIN), scale: [[0, 0, OVER], [0.45, r.scale]] }) },
   { name: "Slam", category: "Entrance", energy: 3, looks: ["Impact"], roles: [...text, "Product"], duration: 0.45,
@@ -176,7 +176,51 @@ export const library: Move[] = [
     build: () => ({ opacity: [[0, 100, HOLD], [0.08, 0, HOLD], [0.14, 100, HOLD], [0.2, 30, HOLD], [0.3, 0]] }) },
 ];
 
-export const byName = (name: string) => library.find((m) => m.name === name);
+const named = new Map(library.map((m) => [m.name, m]));
+export const byName = (name: string) => named.get(name);
+/** Which phase of a layer's Motion a category plays in. */
+export const phaseOf = { Entrance: "In", Emphasis: "Loop", Exit: "Out" } as const;
+export const movesFor = (phase: "In" | "Loop" | "Out") =>
+  library.filter((m) => phaseOf[m.category] === phase);
+
+// A move evaluated as an offset from a neutral pose on a 1920×1080 reference,
+// so it layers on top of keyframes and presets like any other Motion.
+const neutral: Rest = { x: 0, y: 0, scale: 100, rotation: 0, opacity: 100 };
+const built = new Map<string, Partial<Record<Prop, Key[]>>>();
+function tracksOf(m: Move, length: number) {
+  const id = m.name + "|" + length.toFixed(3);
+  let out = built.get(id);
+  if (out) return out;
+  const own = m.duration || length,
+    k = length / own;
+  out = {};
+  for (const [p, track] of Object.entries(m.build({ r: neutral, u: 1080, w: 1920, h: 1080, d: own })) as [Prop, Track][])
+    out[p] = track.map(([t, v, ease]) => ({ t: t * k, v, ease: ease ?? E }));
+  if (built.size > 400) built.clear();
+  built.set(id, out);
+  return out;
+}
+/** Offsets of move `m` at `local` seconds into a run of `length` seconds. */
+export function moveAt(m: Move, local: number, length: number) {
+  const out: Partial<Record<Prop, number>> = {};
+  if (!(length > 0) || local < 0 || local > length) return out;
+  for (const [p, keys] of Object.entries(tracksOf(m, length)) as [Prop, Key[]][])
+    out[p] = valueAt(keys, local);
+  return out;
+}
+/** Apply offsets from moveAt to a pose; strength 1 = as designed. */
+export function shift(
+  v: Rest,
+  d: Partial<Record<Prop, number>>,
+  strength: number,
+) {
+  if (d.x !== undefined) v.x += d.x * strength;
+  if (d.y !== undefined) v.y += d.y * strength;
+  if (d.rotation !== undefined) v.rotation += d.rotation * strength;
+  if (d.scale !== undefined) v.scale *= Math.max(0, 1 + (d.scale / 100 - 1) * strength);
+  if (d.opacity !== undefined)
+    v.opacity *= Math.max(0, Math.min(1, 1 - (1 - d.opacity / 100) * Math.min(1, strength)));
+}
 
 /** Where a move sits inside a layer of length `d`, and how much it is stretched. */
 export function span(m: Move, d: number, stretch = 1, at?: number) {
@@ -229,9 +273,9 @@ export function applyMove(
 }
 
 /** Pick moves for one film: fit the role and look, keep energy, avoid repeats. */
-export function chooser(look: MoveLook, seed = 0) {
+export function chooser(look: MoveLook, seed = 0, energy?: number) {
   const used = new Map<string, number>();
-  const want = look === "Silk" ? 1 : look === "Neon" ? 2.5 : 2.6;
+  const want = energy ?? (look === "Silk" ? 1 : look === "Neon" ? 2.5 : 2.6);
   let n = seed;
   return (category: Category, role: MoveRole, avoid: string[] = []) => {
     const pool = library.filter(
@@ -270,7 +314,7 @@ const lively = new Set(["Slide", "Pop", "Zoom", "Turn", "Rush", "Pull", "Rise"])
  * one emphasis beat to CTA/Logo/Product when the shot holds long enough.
  * Layers already keyed, fading or unnamed by role are left alone.
  */
-export function direct(scenes: Project[], look: MoveLook, size: { w: number; h: number }, seed = 0) {
+export function direct(scenes: Project[], look: MoveLook, _size?: { w: number; h: number }, seed = 0) {
   const pick = chooser(look, seed);
   return scenes.map((p) => {
     const inScene: string[] = [];
@@ -283,35 +327,20 @@ export function direct(scenes: Project[], look: MoveLook, size: { w: number; h: 
         const move = pick("Entrance", role, inScene);
         if (!move || d < 0.6) return l;
         inScene.push(move.name);
-        const rest = { x: l.x, y: l.y, scale: l.scale, rotation: l.rotation, opacity: l.opacity };
-        const stretch = Math.max(0.7, Math.min(1.4, l.motion.In.duration / move.duration));
-        let keys = applyMove(move, rest, d, size, {}, { stretch }),
-          looped = false;
-        const entered = span(move, d, stretch).length;
-        const beat = ["CTA", "Logo", "Product"].includes(role) && d - entered > 1.6;
-        if (beat) {
+        const duration = Math.max(move.duration * 0.7, Math.min(move.duration * 1.4, l.motion.In.duration, d * 0.6));
+        const motion = { ...l.motion, In: { ...l.motion.In, kind: move.name, duration, amount: 100, ease: "Linear" as const } };
+        if (["CTA", "Logo", "Product"].includes(role) && d - duration > 1.6) {
           const emphasis = pick("Emphasis", role, inScene);
-          const touches = emphasis && Object.keys(emphasis.build({ r: rest, u: 1, w: 1, h: 1, d: 1 }));
-          // Whole-shot moves must not fight the entrance on the same property.
-          if (
-            emphasis &&
-            (emphasis.duration || !touches!.some((t) => t in keys))
-          ) {
-            keys = applyMove(emphasis, rest, d, size, keys, {
-              at: emphasis.duration ? Math.max(entered + 0.3, d * 0.55 - emphasis.duration / 2) : undefined,
-            });
-            looped = true;
-          }
+          if (emphasis)
+            motion.Loop = {
+              ...l.motion.Loop,
+              kind: emphasis.name,
+              duration: emphasis.duration ? Math.max(2, emphasis.duration + 1) : 2,
+              amount: 100,
+              ease: "Linear",
+            };
         }
-        return {
-          ...l,
-          keys,
-          motion: {
-            ...l.motion,
-            In: { ...l.motion.In, kind: "None" as const },
-            ...(looped ? { Loop: { ...l.motion.Loop, kind: "None" as const } } : {}),
-          },
-        };
+        return { ...l, motion };
       }),
     };
   });

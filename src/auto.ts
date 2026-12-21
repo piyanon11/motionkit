@@ -1,5 +1,5 @@
 import { artDirection, paletteHue, type Look, type Shot } from "./direction.ts";
-import { direct } from "./library.ts";
+import { applyPlan, briefOf, planLocal } from "./director.ts";
 import { textLayer } from "./story.ts";
 import { fitText } from "./paint.ts";
 import {
@@ -129,7 +129,7 @@ export function compose(
   if (source.book) {
     const cues =
       audio && options.sync ? beats(audio, offset, options.seconds) : [];
-    const scenes = staged(choreograph(source.book, options, cues), options);
+    const scenes = staged(choreograph(source.book, options, cues), options, source.assets, cues);
     return {
       project: {
         ...filmOf(scenes[0]),
@@ -469,7 +469,7 @@ export function compose(
     }
     scenes.push(p);
   }
-  const directed = staged(scenes, options);
+  const directed = staged(scenes, options, assets, cues);
   return {
     project: {
       ...filmOf(directed[0]),
@@ -481,8 +481,18 @@ export function compose(
     cues: cues.length,
   };
 }
-/** Motion Director: library moves instead of preset entrances (see library.ts). */
-function staged(scenes: Project[], options: Smart) {
+/** Motion Director pass (director.ts): reveal order, moves, beats, reading time. */
+function staged(scenes: Project[], options: Smart, assets: Assets, cues: number[]) {
   const [w, h] = dimensions(options.ratio);
-  return direct(scenes, options.look, { w, h });
+  const brief = briefOf(
+    { scenes },
+    options.look,
+    { w, h },
+    (id) => {
+      const im = assets[id]?.image;
+      return im ? [im.width, im.height] : undefined;
+    },
+    cues,
+  );
+  return applyPlan({ scenes }, planLocal(brief)).scenes;
 }
