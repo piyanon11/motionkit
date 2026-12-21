@@ -127,3 +127,32 @@ test("AE kit: Wipe keys run from hidden (100%) to shown (0%)", () => {
   assert.equal(w.keys[0].v, 100);
   assert.equal(w.keys.at(-1)!.v, 0);
 });
+
+test("Path: follows straight and curved routes at even speed, holds at the ends", async () => {
+  const { pathAt } = await import("../src/model.ts");
+  const { insertAt, moveHandle, removePoint, smoothAll, straighten, toggleCurve } = await import("../src/paths.ts");
+  const route = [{ x: 0, y: 0 }, { x: 300, y: 0 }, { x: 300, y: 400 }];
+  const l = { ...layer("a", "x", 100, 100, 100, 4, 1), start: 0, end: 4, clips: [{ ...makeClip("Loop", "Path", 1, 2), path: route, ease: "Linear" as const }] };
+  assert.deepEqual([sample(l, 0.5).x, sample(l, 0.5).y], [100, 100]); // holds the first point
+  const mid = sample(l, 1 + (2 * 300) / 700); // 300 px into a 700 px route
+  assert.ok(Math.abs(mid.x - 400) < 1 && Math.abs(mid.y - 100) < 1);
+  assert.deepEqual([Math.round(sample(l, 3.5).x), Math.round(sample(l, 3.5).y)], [400, 500]); // stays at the end
+  // Auto-orient turns with the route: right, then down (+90°).
+  l.clips[0] = { ...l.clips[0], orient: true };
+  assert.ok(Math.abs(sample(l, 2.9).rotation - 90) < 1);
+  // Curves bend away from the chord; straighten puts them back.
+  const bent = smoothAll([{ x: 0, y: 0 }, { x: 400, y: 0 }]);
+  assert.ok(pathAt(bent, 0.5).y < -50);
+  assert.equal(pathAt(straighten(bent), 0.5).y, 0);
+  // Editing: toggle a corner, mirror handles, insert and remove points.
+  const smooth = toggleCurve(route, 1);
+  assert.ok(smooth[1].i && smooth[1].o);
+  const moved = moveHandle(smooth, 1, "o", 0, 100);
+  const [ix, iy] = moved[1].i!;
+  assert.ok(Math.abs(ix) < 0.2 && iy < 0); // the in-handle mirrors to point up
+  const added = insertAt(route, 150, 2);
+  assert.equal(added.index, 1);
+  assert.equal(added.path.length, 4);
+  assert.equal(removePoint(removePoint(added.path, 1), 1).length, 2);
+  assert.equal(removePoint([route[0], route[1]], 0).length, 2); // keeps at least two
+});
