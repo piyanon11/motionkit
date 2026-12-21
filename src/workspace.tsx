@@ -22,6 +22,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  base,
   dimensions,
   markers,
   round,
@@ -31,6 +32,7 @@ import {
   type Aspect,
 } from "./model.ts";
 import { Master, type MasterProps } from "./master.tsx";
+import { keyTimes, near } from "./keys.ts";
 import "./master.css";
 import { useComposition } from "./media.ts";
 import { hit, type Assets } from "./assets.ts";
@@ -199,8 +201,10 @@ export function Stage({
     if (!l) return;
     seek(time);
     s.select(l.id);
+    const x0 = base(l, "x", local),
+      y0 = base(l, "y", local);
     drag(e, (x, y) =>
-      s.update({ x: round(l.x + x * k), y: round(l.y + y * k) }, l.id),
+      s.update({ x: round(x0 + x * k), y: round(y0 + y * k) }, l.id),
     );
   }
   return (
@@ -459,6 +463,11 @@ export function Timeline({
                     {markers(l).map((t) => (
                       <i
                         key={t}
+                        className={
+                          keyTimes(l.keys).some((k) => near(l.start + k, t))
+                            ? "key"
+                            : undefined
+                        }
                         style={{
                           left:
                             "clamp(19px," +

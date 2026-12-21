@@ -1030,3 +1030,145 @@ progress {
     border-inline-width: 0.94vw;
   }
 }
+/* Keyframes, easing and masks (AE-compatible) */
+.keyField {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 0.2em;
+}
+.keyNav {
+  display: flex;
+  align-items: center;
+  height: 2.12em;
+}
+.keyNav button {
+  background: none;
+  border: 0;
+  padding: 0 1px;
+  height: 1.7em;
+  min-width: 0;
+  color: #8a9096;
+}
+.keyNav button:disabled {
+  opacity: 0.25;
+}
+.keyNav svg {
+  width: 0.95em;
+  height: 0.95em;
+}
+.keyNav .diamond svg {
+  width: 1.05em;
+  height: 1.05em;
+}
+.keyField.on .diamond {
+  color: var(--mint);
+}
+.keyNav .diamond.here svg {
+  fill: var(--mint);
+}
+.keyEase {
+  margin-top: 1em;
+  border-top: 1px solid var(--border);
+  padding-top: 0.4em;
+}
+.keyEase svg.curve {
+  height: auto;
+  flex: none;
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  margin: 0.8em auto 0;
+  touch-action: none;
+}
+.curve rect {
+  fill: #ffffff08;
+  stroke: var(--line);
+}
+.curve line {
+  stroke: #8a9096;
+  stroke-width: 1;
+}
+.curve path {
+  fill: none;
+  stroke: var(--mint);
+  stroke-width: 2.5;
+}
+.curve circle {
+  fill: #fff;
+  cursor: grab;
+}
+.keyEase .note,
+.maskTools .note {
+  color: #9aa1a7;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  margin: 0.6em 0 0;
+}
+.maskTools {
+  margin-top: 1.2em;
+  border-top: 1px solid var(--border);
+  padding-top: 0.2em;
+}
+.maskTools .check {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  margin-top: 0.9em;
+}
+.clip i.key {
+  transform: rotate(45deg);
+  border-radius: 1px;
+}
+.maskTools .wide {
+  width: 100%;
+  margin-top: 1em;
+  gap: 0.5em;
+}
+.library {
+  margin-top: 1.4em;
+  padding-top: 1em;
+  border-top: 1px solid var(--line, #2a3340);
+}
+.library .row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2em;
+}
+.library .segment {
+  display: flex;
+  gap: 0.25em;
+  margin: 0.5em 0;
+}
+.library .segment button {
+  flex: 1;
+  padding: 0.35em 0.2em;
+  font-size: 0.8em;
+}
+.library .segment.small button {
+  font-size: 0.72em;
+}
+.library .segment button.on {
+  background: var(--mint);
+  color: #0b1a14;
+}
+.library .moves {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35em;
+}
+.library .moves button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15em;
+  padding: 0.5em 0.6em;
+  font-size: 0.78em;
+  text-align: left;
+}
+.library .moves i {
+  font-style: normal;
+  font-size: 0.7em;
+  letter-spacing: 1px;
+  opacity: 0.6;
+}

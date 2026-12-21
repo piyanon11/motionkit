@@ -6,7 +6,7 @@ import "@fontsource/sarabun/700.css";
 import "@fontsource/mali/400.css";
 import "@fontsource/mali/700.css";
 import { fonts, type Caption, type Styles } from "./story.ts";
-import { clamp, type Layer } from "./model.ts";
+import { clamp, maskBox, type Layer, type Mask } from "./model.ts";
 import type { Assets } from "./assets.ts";
 export function bitmap(w: number, h: number, willReadFrequently = false) {
   const c = document.createElement("canvas");
@@ -233,7 +233,49 @@ type Cache = {
   image: HTMLCanvasElement;
 };
 const cache = new Map<string, Cache>();
+const masks = new Map<
+  string,
+  { mask: Mask; source: HTMLCanvasElement; stamp: unknown; out: CanvasRenderingContext2D }
+>();
+function masked(id: string, im: HTMLCanvasElement, m: Mask, stamp: unknown) {
+  const old = masks.get(id);
+  if (old && old.mask === m && old.source === im && old.stamp === stamp)
+    return old.out.canvas;
+  const out =
+    old && old.out.canvas.width === im.width && old.out.canvas.height === im.height
+      ? old.out
+      : bitmap(im.width, im.height);
+  out.save();
+  out.clearRect(0, 0, im.width, im.height);
+  const b = maskBox(m, im.width, im.height);
+  // AE feathers both ways around the edge; a blur of half the feather matches it closely.
+  if (m.feather > 0) out.filter = "blur(" + m.feather / 2 + "px)";
+  out.fillStyle = "#000";
+  if (m.invert) {
+    out.fillRect(-im.width, -im.height, im.width * 3, im.height * 3);
+    out.globalCompositeOperation = "destination-out";
+  }
+  out.beginPath();
+  if (m.shape === "Ellipse")
+    out.ellipse(b.x + b.w / 2, b.y + b.h / 2, Math.abs(b.w / 2), Math.abs(b.h / 2), 0, 0, Math.PI * 2);
+  else out.rect(b.x, b.y, b.w, b.h);
+  out.fill();
+  out.filter = "none";
+  out.globalCompositeOperation = "source-in";
+  out.drawImage(im, 0, 0);
+  out.restore();
+  masks.set(id, { mask: m, source: im, stamp, out });
+  if (masks.size > 24) masks.delete(masks.keys().next().value!);
+  return out.canvas;
+}
 export function pixels(l: Layer, assets: Assets, time: number) {
+  const im = unmasked(l, assets, time);
+  if (!l.mask) return im;
+  // Video frames repaint the same canvas, so they need a fresh mask every frame.
+  const live = !!(assets[l.id] ?? assets[l.asset])?.movie;
+  return masked(l.id, im, l.mask, live ? time : cache.get(l.id)?.stamp);
+}
+function unmasked(l: Layer, assets: Assets, time: number) {
   const text = l.text,
     styles = l.styles,
     source = text ? undefined : (assets[l.id]??assets[l.asset]).image;

@@ -1,6 +1,22 @@
 import type { Caption, Styles, Transition } from "./story.ts";
+import { fit, keyTimes, props, valueAt, type Keys } from "./keys.ts";
+// A static mask in the layer's own pixels, as fractions of its image (AE: one
+// mask on the layer, Add or Subtract, with feather in pixels).
+export type Mask = {
+  shape: "Rectangle" | "Ellipse";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  feather: number;
+  invert: boolean;
+};
 // Project v1 is plain JSON. Assets are addressed separately by id. AE and Canvas
 // share top-left composition coordinates, center anchors, seconds, degrees and %.
+/** Mask path in image pixels; shared by drawing and the AE export. */
+export function maskBox(m: Mask, w: number, h: number) {
+  return { x: m.x * w, y: m.y * h, w: m.w * w, h: m.h * h };
+}
 export type Aspect = "16:9" | "9:16" | `${number}x${number}`;
 export const dimensions = (ratio: Aspect) =>
   ratio === "16:9"
@@ -49,7 +65,37 @@ export type Layer = Transform & {
   hidden: boolean;
   color: number;
   motion: Record<Phase, Motion>;
+  keys?: Keys;
+  mask?: Mask;
+  // Canvas composite names; each has an AE blending mode of the same meaning.
+  blend?: Blend;
+  /** Top-level Photoshop/Illustrator group, so automatic layouts keep it together. */
+  group?: string;
+  /** Text of a Photoshop type layer kept as pixels, for editing or AE text. */
+  origin?: { text: string; font: string; size: number; color: string; align: "left" | "center" | "right" };
+  /** Seconds into a video source where this layer starts playing. */
+  offset?: number;
 };
+export const blendModes = [
+  "normal",
+  "multiply",
+  "screen",
+  "overlay",
+  "darken",
+  "lighten",
+  "color-dodge",
+  "color-burn",
+  "hard-light",
+  "soft-light",
+  "difference",
+  "exclusion",
+  "hue",
+  "saturation",
+  "color",
+  "luminosity",
+  "lighter",
+] as const;
+export type Blend = (typeof blendModes)[number];
 export type Project = {
   background?: string;
   sweepLoop?: boolean;
@@ -143,26 +189,29 @@ export function resized(p: Project, ratio: Aspect): Project {
     ...p,
     ratio,
     layers: p.layers.map((l) => {
+      let fx: (v: number) => number, fy: typeof fx, fs: typeof fx;
       // Keep a Photoshop stack together, fitting its source composition as a unit.
       if (l.sourceRatio) {
         const [sw, sh] = dimensions(l.sourceRatio);
         const factor = Math.min(nw / sw, nh / sh) / Math.min(w / sw, h / sh);
-        return {
-          ...l,
-          x: nw / 2 + (l.x - w / 2) * factor,
-          y: nh / 2 + (l.y - h / 2) * factor,
-          scale: l.scale * factor,
-        };
+        fx = (x) => nw / 2 + (x - w / 2) * factor;
+        fy = (y) => nh / 2 + (y - h / 2) * factor;
+        fs = (s) => s * factor;
+      } else {
+        const cloud = l.asset === "clouds";
+        fx = (x) => (x * nw) / w;
+        fy = (y) => (cloud ? nh + ((y - h) * nw) / w : (y * nh) / h);
+        fs = (s) =>
+          s * (l.asset === "sky" ? nh / h : l.asset === "phones" ? 1 : nw / w);
       }
-      const cloud = l.asset === "clouds";
-      return {
-        ...l,
-        x: (l.x * nw) / w,
-        y: cloud ? nh + ((l.y - h) * nw) / w : (l.y * nh) / h,
-        scale:
-          l.scale *
-          (l.asset === "sky" ? nh / h : l.asset === "phones" ? 1 : nw / w),
-      };
+      const keys = l.keys && { ...l.keys };
+      for (const [prop, f] of [
+        ["x", fx],
+        ["y", fy],
+        ["scale", fs],
+      ] as const)
+        if (keys?.[prop]) keys[prop] = keys[prop]!.map((k) => ({ ...k, v: f(k.v) }));
+      return { ...l, x: fx(l.x), y: fy(l.y), scale: fs(l.scale), ...(keys && { keys }) };
     }),
   };
 }
@@ -228,11 +277,21 @@ function envelope(v: Transform, m: Motion, t: number) {
       break;
   }
 }
+/** Value a property holds at a scene time before presets are applied. */
+export function base(l: Layer, p: keyof Transform, time: number) {
+  const k = l.keys?.[p];
+  return k?.length ? valueAt(k, time - l.start) : l[p];
+}
 export function sample(l: Layer, time: number): Transform {
   const { x, y, scale, opacity, rotation } = l;
   const v = { x, y, scale, opacity, rotation },
     t = time - l.start,
     len = l.end - l.start;
+  if (l.keys)
+    for (const p of props) {
+      const k = l.keys[p];
+      if (k?.length) v[p] = valueAt(k, t);
+    }
   const { In: i, Loop: m, Out: o } = l.motion;
   envelope(v, i, ease(clamp(t / Math.min(i.duration, len), 0, 1), i.ease));
   envelope(
@@ -269,7 +328,7 @@ export function sample(l: Layer, time: number): Transform {
 }
 export function markers(l: Layer) {
   const { In: i, Loop: m, Out: o } = l.motion;
-  const points = [l.start, l.end];
+  const points = [l.start, l.end, ...keyTimes(l.keys).map((t) => l.start + t)];
   if (l.text && l.text.animation !== "None")
     points.push(l.start + l.text.speed);
   if (i.kind !== "None") points.push(l.start + i.duration);
@@ -281,3 +340,49 @@ export function markers(l: Layer) {
     .sort((a, b) => a - b)
     .filter((t) => t >= l.start && t <= l.end);
 }
+const tolerance: Record<keyof Transform, number> = {
+  x: 0.25,
+  y: 0.25,
+  scale: 0.05,
+  rotation: 0.05,
+  opacity: 0.2,
+};
+/**
+ * Turn presets into plain keyframes that look the same (within a quarter
+ * pixel), so the layer edits and exports like hand-made AE animation.
+ */
+export function bake(l: Layer, fps = 30): Layer {
+  const n = Math.max(2, Math.round((l.end - l.start) * fps) + 1);
+  const series: Record<keyof Transform, number[]> = {
+    x: [],
+    y: [],
+    scale: [],
+    rotation: [],
+    opacity: [],
+  };
+  for (let f = 0; f < n; f++) {
+    const v = sample(l, Math.min(l.end, l.start + f / fps));
+    for (const p of props) series[p].push(v[p]);
+  }
+  const keys: Keys = {},
+    statics: Partial<Transform> = {};
+  for (const p of props) {
+    const k = fit(series[p], fps, tolerance[p]);
+    if (k.length > 1) keys[p] = k;
+    else statics[p] = round(k[0].v);
+  }
+  return {
+    ...l,
+    ...statics,
+    keys,
+    motion: {
+      In: preset("In", "None"),
+      Loop: preset("Loop", "None"),
+      Out: preset("Out", "None"),
+    },
+  };
+}
+export const animated = (l: Layer) =>
+  l.motion.In.kind !== "None" ||
+  l.motion.Loop.kind !== "None" ||
+  l.motion.Out.kind !== "None";
